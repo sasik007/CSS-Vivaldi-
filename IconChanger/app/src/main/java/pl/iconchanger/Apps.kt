@@ -54,7 +54,7 @@ class ChoiceStore(private val context: Context) {
     fun slotFor(pkg: String): Int {
         val existing = slots.getInt(pkg, -1)
         if (existing >= 0) return existing
-        val used = all().filter { it != pkg }.map { slots.getInt(it, -1) }.toSet()
+        val used = slots.all.filter { it.key != pkg }.mapNotNull { it.value as? Int }.toSet()
         var i = 0
         while (i in used) i++
         slots.edit().putInt(pkg, i).apply()

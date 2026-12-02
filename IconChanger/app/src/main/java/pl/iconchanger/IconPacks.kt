@@ -17,13 +17,17 @@ import java.util.concurrent.ConcurrentHashMap
 data class IconPack(val packageName: String, val label: String)
 
 /** Jedna grafika z paczki. [listed] = paczka sama ją opisała w appfilter/drawable.xml. */
-data class PackIcon(val name: String, val resId: Int, val listed: Boolean)
+data class PackIcon(val pack: String, val name: String, val resId: Int, val listed: Boolean)
 
 class PackData(val icons: List<PackIcon>, val componentMap: Map<String, String>)
 
 class IconPackManager(private val context: Context) {
     private val pm = context.packageManager
     private val resCache = ConcurrentHashMap<String, Resources>()
+    private val packCache = ConcurrentHashMap<String, PackData>()
+
+    fun loadPackCached(pkg: String, includeUnlisted: Boolean): PackData =
+        packCache.getOrPut("$pkg|$includeUnlisted") { loadPack(pkg, includeUnlisted) }
 
     /** Wszystkie zainstalowane paczki ikon (format Nova / ADW / Apex / GO itd.). */
     @Suppress("DEPRECATION")
@@ -83,11 +87,11 @@ class IconPackManager(private val context: Context) {
         val seen = HashSet<Int>()
         for (n in names) {
             val id = iconId(res, pkg, n)
-            if (id != 0 && seen.add(id)) icons += PackIcon(n, id, true)
+            if (id != 0 && seen.add(id)) icons += PackIcon(pkg, n, id, true)
         }
         if (includeUnlisted) {
             for ((n, id) in enumerateImages(res)) {
-                if (seen.add(id) && !isJunk(n)) icons += PackIcon(n, id, false)
+                if (seen.add(id) && !isJunk(n)) icons += PackIcon(pkg, n, id, false)
             }
         }
         return PackData(icons, components)

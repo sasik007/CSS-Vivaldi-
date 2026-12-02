@@ -32,6 +32,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var info: TextView
     private lateinit var chipPacks: Chip
     private lateinit var chipShizuku: Chip
+    private lateinit var chipBase: Chip
+    private var packs: List<IconPack> = emptyList()
     private lateinit var buildButton: MaterialButton
     private lateinit var shapeButton: MaterialButton
     private var packCount = 0
@@ -48,6 +50,23 @@ class MainActivity : AppCompatActivity() {
         info = findViewById(R.id.info)
         chipPacks = findViewById(R.id.chipPacks)
         chipShizuku = findViewById(R.id.chipShizuku)
+        chipBase = findViewById(R.id.chipBase)
+        chipBase.setOnClickListener {
+            PackFlow.chooseBasePack(this, packs) {
+                refresh()
+                AlertDialog.Builder(this)
+                    .setTitle("Paczka bazowa")
+                    .setMessage(
+                        "Wszystkie pozostałe aplikacje dostaną ikony z tej paczki, przycięte do " +
+                        "Twojego kształtu. Twoje wybrane ikony mają pierwszeństwo.\n\n" +
+                        "Najlepiej działa, gdy „Moje ikony” są ustawione jako styl ikon telefonu."
+                    )
+                    .setPositiveButton("Aktualizuj teraz") { _, _ -> buildPack() }
+                    .setNegativeButton("Później", null)
+                    .show()
+            }
+        }
+        findViewById<View>(R.id.tip).setOnClickListener { showGlobalHelp() }
         buildButton = findViewById(R.id.build)
         shapeButton = findViewById(R.id.shape)
         val progress = findViewById<ProgressBar>(R.id.progress)
@@ -101,6 +120,7 @@ class MainActivity : AppCompatActivity() {
             }
             progress.isVisible = false
             packCount = packs.size
+            this@MainActivity.packs = packs
             adapter.all = apps
             loaded = true
             refresh()
@@ -123,6 +143,8 @@ class MainActivity : AppCompatActivity() {
             "Nie znaleziono paczek ikon – zainstaluj jakąś z Google Play."
         else "Wybierz aplikację, potem ikonę z dowolnej paczki."
         chipPacks.text = "Paczki ikon: $packCount"
+        val base = PackFlow.basePack(this)
+        chipBase.text = "Baza: " + (packs.firstOrNull { it.packageName == base }?.label ?: "brak")
         chipShizuku.text = when {
             ShizukuInstall.granted() -> "Shizuku: zmiana od razu ✔"
             ShizukuInstall.running() -> "Shizuku: daj dostęp"
@@ -130,7 +152,7 @@ class MainActivity : AppCompatActivity() {
         }
         shapeButton.text = "Kształt: ${ShapeSettings.get(this).label.substringBefore(" (")}"
         buildButton.text = "Aktualizuj ($chosen)"
-        buildButton.isEnabled = chosen > 0
+        buildButton.isEnabled = chosen > 0 || base != null
         adapter.apply()
     }
 
@@ -151,6 +173,21 @@ class MainActivity : AppCompatActivity() {
             .setMultiChoiceItems(
                 arrayOf("Odśwież ekran główny po zmianie"), booleanArrayOf(refresh)
             ) { _, _, checked -> PackFlow.setRefreshLauncher(this, checked) }
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    private fun showGlobalHelp() {
+        AlertDialog.Builder(this)
+            .setTitle("Ikony zmieniane same")
+            .setMessage(
+                "OxygenOS przy „Edytuj” zapisuje kopię obrazka – dlatego taka ikona sama się nie zmieni.\n\n" +
+                "Jeśli raz ustawisz „Moje ikony” jako styl ikon telefonu, każda zmiana w tej aplikacji " +
+                "pojawi się sama:\n\n" +
+                "1. Ustawienia → Tapety i styl → Ikony (lub przytrzymaj puste miejsce na ekranie głównym → Ikony).\n" +
+                "2. Wybierz „Moje ikony”.\n\n" +
+                "Ustaw też „Paczkę bazową”, żeby wszystkie inne aplikacje miały ładne ikony w tym samym kształcie."
+            )
             .setPositiveButton("OK", null)
             .show()
     }

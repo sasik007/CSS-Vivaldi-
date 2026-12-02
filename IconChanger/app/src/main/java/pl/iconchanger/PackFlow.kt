@@ -39,7 +39,7 @@ object PackFlow {
             return
         }
         val progress = AlertDialog.Builder(activity)
-            .setMessage("Aktualizuję „Moje ikony”…")
+            .setMessage("Aktualizuję „Moje ikony”…\n(z paczką bazową może to potrwać kilkanaście sekund)")
             .setCancelable(false)
             .show()
         activity.lifecycleScope.launch {
@@ -68,19 +68,18 @@ object PackFlow {
                         .setTitle("Gotowe ✔")
                         .setMessage(
                             (if (silent) "" else "Najpierw naciśnij „Zainstaluj” / „Aktualizuj” w oknie systemu.\n\n") +
-                            "Pierwszy raz dla danej aplikacji: przytrzymaj jej ikonę → Edytuj → " +
-                            "zakładka „Moje ikony” → Twoja ikona jest pierwsza.\n\n" +
-                            "Każda kolejna zmiana ikony tej aplikacji podmieni się już sama" +
-                            (if (silent) " – od razu, w tle." else " po zatwierdzeniu aktualizacji.") +
-                            "\n\nTa wskazówka pokaże się tylko raz."
+                            "Żeby ikony zmieniały się SAME: raz ustaw „Moje ikony” jako styl ikon " +
+                            "(Ustawienia → Tapety i styl → Ikony → „Moje ikony”).\n\n" +
+                            "Albo pojedynczo: przytrzymaj ikonę → Edytuj → zakładka „Moje ikony”.\n\n" +
+                            "Ta wskazówka pokaże się tylko raz."
                         )
                         .setPositiveButton("OK", null)
                         .show()
                 } else {
                     Toast.makeText(
                         activity,
-                        if (silent) "Ikona zmieniona ✔"
-                        else "Potwierdź aktualizację – ikona zmieni się sama",
+                        if (silent) "Gotowe ✔ „Moje ikony” zaktualizowane"
+                        else "Potwierdź aktualizację „Moich ikon”",
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -95,6 +94,25 @@ object PackFlow {
                     .show()
             }
         }
+    }
+
+    /** Paczka bazowa: ikony dla wszystkich pozostałych aplikacji. */
+    fun basePack(c: Context): String? = prefs(c).getString("basePack", null)
+    fun setBasePack(c: Context, pkg: String?) = prefs(c).edit().putString("basePack", pkg).apply()
+
+    fun chooseBasePack(activity: AppCompatActivity, packs: List<IconPack>, onChosen: () -> Unit) {
+        val labels = listOf("Brak – tylko moje wybrane ikony") + packs.map { it.label }
+        val current = basePack(activity)
+        val checked = packs.indexOfFirst { it.packageName == current } + 1
+        AlertDialog.Builder(activity)
+            .setTitle("Paczka bazowa")
+            .setSingleChoiceItems(labels.toTypedArray(), checked) { d, which ->
+                setBasePack(activity, if (which == 0) null else packs[which - 1].packageName)
+                d.dismiss()
+                onChosen()
+            }
+            .setNegativeButton("Anuluj", null)
+            .show()
     }
 
     fun refreshLauncher(c: Context) = prefs(c).getBoolean("refreshLauncher", true)

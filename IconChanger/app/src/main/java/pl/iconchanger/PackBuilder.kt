@@ -31,23 +31,21 @@ class PackBuilder(private val context: Context) {
     fun build(): Result {
         val store = ChoiceStore(context)
         val chosen = store.all()
-        require(chosen.isNotEmpty()) { "Nie wybrano jeszcze żadnej ikony." }
-        require(chosen.size <= MyPack.MAX_SLOTS) { "Maksymalnie ${MyPack.MAX_SLOTS} ikon." }
+        val base = PackFlow.basePack(context)
+        require(chosen.isNotEmpty() || base != null) { "Nie wybrano jeszcze żadnej ikony." }
 
         val appfilter = ArrayList<Axml.Node>()
         val drawables = arrayListOf(Axml.Node("category", listOf("title" to "Moje ikony")))
         val slotPng = HashMap<Int, ByteArray>()
         val skipped = ArrayList<String>()
-
+        val shape = ShapeSettings.get(context)
         var count = 0
-        for (pkg in chosen) {   // najnowsze najpierw
-            val activities = Apps.launcherActivities(context, pkg)
-            if (activities.isEmpty()) { skipped += pkg; continue }
+
+        fun add(pkg: String, activities: List<String>, bitmap: android.graphics.Bitmap) {
             val slot = store.slotFor(pkg)
-            if (slot >= MyPack.MAX_SLOTS) { skipped += pkg; continue }
-            val shaped = store.loadShaped(pkg) ?: run { skipped += pkg; null } ?: continue
+            if (slot >= MyPack.MAX_SLOTS) { skipped += pkg; return }
             val bytes = java.io.ByteArrayOutputStream()
-            shaped.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes)
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes)
             slotPng[slot] = bytes.toByteArray()
             val name = MyPack.slotName(slot)
             for (act in activities) {
@@ -59,7 +57,30 @@ class PackBuilder(private val context: Context) {
             drawables += Axml.Node("item", listOf("drawable" to name))
             count++
         }
-        require(count > 0) { "Wybrane aplikacje nie są już zainstalowane." }
+
+        // 1) Twoje wybrane ikony (najnowsze najpierw)
+        for (pkg in chosen) {
+            val activities = Apps.launcherActivities(context, pkg)
+            val bmp = store.loadShaped(pkg)
+            if (activities.isEmpty() || bmp == null) { skipped += pkg; continue }
+            add(pkg, activities, bmp)
+        }
+
+        // 2) Paczka bazowa dla wszystkich pozostałych aplikacji
+        if (base != null) runCatching {
+            val manager = IconPackManager(context)
+            val data = manager.loadPack(base, false)
+            val ids = data.icons.associate { it.name to it.resId }
+            for (app in Apps.load(context)) {
+                if (app.packageName in chosen) continue
+                val activities = Apps.launcherActivities(context, app.packageName)
+                val match = manager.findMatch(data, app.packageName, activities) ?: continue
+                val id = ids[match] ?: continue
+                val bmp = manager.loadBitmap(base, id, IconShaper.SIZE) ?: continue
+                add(app.packageName, activities, IconShaper.apply(bmp, shape))
+            }
+        }
+        require(count > 0) { "Brak ikon do zapisania." }
 
         val template = File(context.cacheDir, "pack_template.apk")
         context.assets.open("pack_template.apk").use { inp ->

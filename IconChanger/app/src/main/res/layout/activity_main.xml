@@ -53,12 +53,28 @@
                     android:text="Paczki: …" />
 
                 <com.google.android.material.chip.Chip
+                    android:id="@+id/chipBase"
+                    style="@style/Widget.Material3.Chip.Assist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Paczka bazowa" />
+
+                <com.google.android.material.chip.Chip
                     android:id="@+id/chipShizuku"
                     style="@style/Widget.Material3.Chip.Assist"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Shizuku" />
             </com.google.android.material.chip.ChipGroup>
+
+            <TextView
+                android:id="@+id/tip"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="💡 Żeby ikony zmieniały się same: ustaw „Moje ikony” jako styl ikon w telefonie (dotknij, by zobaczyć jak)."
+                android:textColor="@color/brand_on_container"
+                android:textSize="13sp" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 

@@ -111,7 +111,9 @@ class IconPickerActivity : AppCompatActivity() {
                 src?.let { preview.setImageBitmap(IconShaper.apply(it, shape)) }
             }
         }
-        unlisted.setOnCheckedChangeListener { _, _ -> currentPack?.let { loadPack(it) } }
+        unlisted.setOnCheckedChangeListener { _, _ ->
+            currentPack?.let { loadPack(it) } ?: loadAll()
+        }
 
         lifecycleScope.launch {
             packs = withContext(Dispatchers.IO) { manager.installedPacks() }
@@ -122,10 +124,13 @@ class IconPickerActivity : AppCompatActivity() {
                 return@launch
             }
             tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-                override fun onTabSelected(tab: TabLayout.Tab) { loadPack(packs[tab.position]) }
+                override fun onTabSelected(tab: TabLayout.Tab) {
+                    if (tab.position == 0) loadAll() else loadPack(packs[tab.position - 1])
+                }
                 override fun onTabUnselected(tab: TabLayout.Tab) {}
                 override fun onTabReselected(tab: TabLayout.Tab) {}
             })
+            tabs.addTab(tabs.newTab().setText("★ Wszystkie"))
             packs.forEach { tabs.addTab(tabs.newTab().setText(it.label)) }
         }
     }
@@ -139,12 +144,12 @@ class IconPickerActivity : AppCompatActivity() {
         loadJob?.cancel()
         progress.isVisible = true
         status.text = "Wczytywanie ${pack.label}…"
-        adapter.setItems(pack.packageName, emptyList(), null)
+        adapter.setItems(emptyList(), emptyList(), emptySet())
         val includeUnlisted = unlisted.isChecked
         loadJob = lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val data = manager.loadPack(pack.packageName, includeUnlisted)
+                    val data = manager.loadPackCached(pack.packageName, includeUnlisted)
                     val match = manager.findMatch(
                         data, appPkg, Apps.launcherActivities(this@IconPickerActivity, appPkg)
                     )
@@ -158,7 +163,7 @@ class IconPickerActivity : AppCompatActivity() {
             }
             progress.isVisible = false
             result.onSuccess { (icons, match, extra) ->
-                adapter.setItems(pack.packageName, icons, match)
+                adapter.setItems(icons, icons, setOfNotNull(icons.firstOrNull()?.takeIf { it.name == match }?.key))
                 status.text = buildString {
                     append("${icons.size} ikon")
                     if (extra > 0) append(" • $extra ukrytych w OxygenOS")
@@ -167,6 +172,37 @@ class IconPickerActivity : AppCompatActivity() {
             }.onFailure {
                 status.text = "Nie udało się wczytać paczki: ${it.message}"
             }
+        }
+    }
+
+    /** Zakładka „★ Wszystkie”: ikona tej aplikacji z każdej paczki + szukanie we wszystkich. */
+    private fun loadAll() {
+        currentPack = null
+        loadJob?.cancel()
+        progress.isVisible = true
+        status.text = "Szukam ikon „$appLabel” we wszystkich paczkach…"
+        adapter.setItems(emptyList(), emptyList(), emptySet())
+        val includeUnlisted = unlisted.isChecked
+        loadJob = lifecycleScope.launch {
+            val (matches, pool) = withContext(Dispatchers.IO) {
+                val activities = Apps.launcherActivities(this@IconPickerActivity, appPkg)
+                val matches = ArrayList<PackIcon>()
+                val pool = ArrayList<PackIcon>()
+                for (pack in packs) {
+                    val data = runCatching { manager.loadPackCached(pack.packageName, includeUnlisted) }
+                        .getOrNull() ?: continue
+                    manager.findMatch(data, appPkg, activities)?.let { m ->
+                        data.icons.firstOrNull { it.name == m }?.let { matches += it }
+                    }
+                    pool += data.icons
+                }
+                matches to pool
+            }
+            progress.isVisible = false
+            adapter.setItems(matches, pool, matches.map { it.key }.toSet())
+            status.text = if (matches.isEmpty())
+                "Żadna paczka nie ma gotowej ikony dla tej aplikacji – wpisz nazwę w wyszukiwarkę (${pool.size} ikon)."
+            else "${matches.size} pasujących ikon z ${packs.size} paczek • wyszukiwarka szuka we wszystkich (${pool.size})"
         }
     }
 
@@ -231,22 +267,25 @@ class IconPickerActivity : AppCompatActivity() {
         return out
     }
 
+    private val PackIcon.key get() = "pack:$pack:$resId"
+
     private inner class IconAdapter : RecyclerView.Adapter<IconAdapter.VH>() {
-        private var packPkg = ""
-        private var all: List<PackIcon> = emptyList()
+        private var base: List<PackIcon> = emptyList()   // pokazywane bez wyszukiwania
+        private var pool: List<PackIcon> = emptyList()   // przeszukiwane
         private var shown: List<PackIcon> = emptyList()
         private var query = ""
-        private var match: String? = null
+        private var stars: Set<String> = emptySet()
         var selectedKey: String? = null
             set(value) { field = value; notifyDataSetChanged() }
 
-        fun setItems(pkg: String, items: List<PackIcon>, match: String?) {
-            packPkg = pkg; all = items; this.match = match; filter(query)
+        fun setItems(base: List<PackIcon>, pool: List<PackIcon>, stars: Set<String>) {
+            this.base = base; this.pool = pool; this.stars = stars; filter(query)
         }
 
         fun filter(q: String) {
             query = q.trim().lowercase().replace(' ', '_')
-            shown = if (query.isEmpty()) all else all.filter { it.name.lowercase().contains(query) }
+            shown = if (query.isEmpty()) base
+                    else pool.filter { it.name.lowercase().contains(query) }.take(3000)
             notifyDataSetChanged()
         }
 
@@ -262,16 +301,18 @@ class IconPickerActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(h: VH, position: Int) {
             val item = shown[position]
-            val pkg = packPkg
-            val key = "pack:$pkg:${item.resId}"
-            h.name.text = if (item.name == match) "★ ${item.name}" else item.name
+            val key = item.key
+            val label = if (currentPack == null)
+                packs.firstOrNull { it.packageName == item.pack }?.label ?: item.name
+            else item.name
+            h.name.text = if (key in stars) "★ $label" else label
             if (key == selectedKey) h.itemView.setBackgroundResource(R.drawable.bg_selected)
             else h.itemView.background = null
-            IconLoader.load(h.icon, lifecycleScope, key) { manager.loadBitmap(pkg, item.resId, 144) }
+            IconLoader.load(h.icon, lifecycleScope, key) { manager.loadBitmap(item.pack, item.resId, 144) }
             h.itemView.setOnClickListener {
                 selectedKey = key
                 lifecycleScope.launch {
-                    val bmp = withContext(Dispatchers.IO) { manager.loadBitmap(pkg, item.resId, ICON_SIZE) }
+                    val bmp = withContext(Dispatchers.IO) { manager.loadBitmap(item.pack, item.resId, ICON_SIZE) }
                     if (bmp != null) select(bmp)
                     else Toast.makeText(this@IconPickerActivity, "Nie da się wczytać tej grafiki", Toast.LENGTH_SHORT).show()
                 }
