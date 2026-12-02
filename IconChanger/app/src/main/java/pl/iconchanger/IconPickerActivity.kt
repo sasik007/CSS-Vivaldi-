@@ -245,7 +245,9 @@ class IconPickerActivity : AppCompatActivity() {
     private fun applyIcon(bmp: Bitmap) {
         store.save(appPkg, bmp)
         saveButton.isEnabled = false
-        PackFlow.buildAndInstall(this) { saveButton.isEnabled = true }
+        PackFlow.buildAndInstall(this, AppEntry(appLabel, appPkg, appActivity)) {
+            saveButton.isEnabled = true
+        }
     }
 
     private fun decodeSquare(uri: Uri): Bitmap? {

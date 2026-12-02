@@ -25,7 +25,7 @@ object ShizukuInstall {
         } catch (e: Throwable) { /* brak Shizuku */ }
     }
 
-    private fun exec(cmd: Array<String>, stdin: File? = null): Pair<Int, String> {
+    fun exec(cmd: Array<String>, stdin: File? = null): Pair<Int, String> {
         val m = Shizuku::class.java.getDeclaredMethod(
             "newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java
         )

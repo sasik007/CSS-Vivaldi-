@@ -16,7 +16,11 @@ import kotlinx.coroutines.withContext
 object PackFlow {
     private fun prefs(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    fun buildAndInstall(activity: AppCompatActivity, onFinished: () -> Unit = {}) {
+    fun buildAndInstall(
+        activity: AppCompatActivity,
+        target: AppEntry? = null,
+        onFinished: () -> Unit = {},
+    ) {
         val silent = ShizukuInstall.granted()
         if (!silent && !activity.packageManager.canRequestPackageInstalls()) {
             AlertDialog.Builder(activity)
@@ -48,10 +52,11 @@ object PackFlow {
                     val r = PackBuilder(activity).build()
                     if (silent) {
                         ShizukuInstall.install(r.apk)?.let { error("Shizuku: $it") }
-                        if (refreshLauncher(activity)) homePackage(activity)?.let {
-                            Thread.sleep(800) // launcher musi najpierw zauważyć aktualizację
-                            ShizukuInstall.restartLauncher(it)
-                        }
+                        if (refreshLauncher(activity) || (target != null && autoApply(activity)))
+                            homePackage(activity)?.let {
+                                Thread.sleep(800) // launcher musi najpierw zauważyć aktualizację
+                                ShizukuInstall.restartLauncher(it)
+                            }
                     } else {
                         Installer.install(activity, r.apk)
                     }
@@ -61,6 +66,10 @@ object PackFlow {
             progress.dismiss()
             onFinished()
             result.onSuccess { r ->
+                if (silent && target != null && autoApply(activity)) {
+                    runAutomation(activity, target)
+                    return@onSuccess
+                }
                 val firstTime = !prefs(activity).getBoolean("helpShown", false)
                 if (firstTime) {
                     prefs(activity).edit().putBoolean("helpShown", true).apply()
@@ -68,9 +77,8 @@ object PackFlow {
                         .setTitle("Gotowe ✔")
                         .setMessage(
                             (if (silent) "" else "Najpierw naciśnij „Zainstaluj” / „Aktualizuj” w oknie systemu.\n\n") +
-                            "Żeby ikony zmieniały się SAME: raz ustaw „Moje ikony” jako styl ikon " +
-                            "(Ustawienia → Tapety i styl → Ikony → „Moje ikony”).\n\n" +
-                            "Albo pojedynczo: przytrzymaj ikonę → Edytuj → zakładka „Moje ikony”.\n\n" +
+                            "Przytrzymaj ikonę aplikacji → Edytuj → zakładka „Moje ikony” → Twoja ikona.\n\n" +
+                            "Z Shizuku aplikacja zrobi to za Ciebie automatycznie.\n\n" +
                             "Ta wskazówka pokaże się tylko raz."
                         )
                         .setPositiveButton("OK", null)
@@ -94,6 +102,36 @@ object PackFlow {
                     .show()
             }
         }
+    }
+
+    fun autoApply(c: Context) = prefs(c).getBoolean("autoApply", true)
+    fun setAutoApply(c: Context, v: Boolean) = prefs(c).edit().putBoolean("autoApply", v).apply()
+
+    fun takeLastLog(c: Context): String? {
+        val s = prefs(c).getString("lastLog", null)
+        if (s != null) prefs(c).edit().remove("lastLog").apply()
+        return s
+    }
+
+    /** Automatyczne „Edytuj → Moje ikony” w launcherze (przez Shizuku). */
+    private fun runAutomation(activity: AppCompatActivity, target: AppEntry) {
+        val launcher = homePackage(activity) ?: return
+        val app = activity.applicationContext
+        Toast.makeText(app, "Ustawiam ikonę „${target.label}”… nie dotykaj ekranu", Toast.LENGTH_LONG).show()
+        Thread {
+            val log = LauncherAutomation.Log()
+            val labels = runCatching { IconPackManager(app).installedPacks().map { it.label } }
+                .getOrDefault(emptyList()) + LauncherAutomation.PACK_LABEL
+            val ok = runCatching {
+                LauncherAutomation.applyIcon(launcher, target.label, labels, log)
+            }.getOrElse { log.add("Błąd: ${it.message}"); false }
+            if (!ok) {
+                prefs(app).edit().putString("lastLog", log.toString()).apply()
+                runCatching {
+                    ShizukuInstall.exec(arrayOf("am", "start", "-n", "${app.packageName}/.MainActivity"))
+                }
+            }
+        }.start()
     }
 
     /** Paczka bazowa: ikony dla wszystkich pozostałych aplikacji. */

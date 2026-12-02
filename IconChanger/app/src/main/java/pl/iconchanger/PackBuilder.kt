@@ -42,7 +42,9 @@ class PackBuilder(private val context: Context) {
         var count = 0
 
         fun add(pkg: String, activities: List<String>, bitmap: android.graphics.Bitmap) {
-            val slot = store.slotFor(pkg)
+            // najnowsza ikona = slot_000, więc jest pierwsza w „Moje ikony”
+            // niezależnie od tego, jak OxygenOS sortuje (OxygenOS i tak zapisuje kopię obrazka)
+            val slot = count
             if (slot >= MyPack.MAX_SLOTS) { skipped += pkg; return }
             val bytes = java.io.ByteArrayOutputStream()
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes)

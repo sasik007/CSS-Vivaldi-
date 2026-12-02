@@ -72,7 +72,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="💡 Żeby ikony zmieniały się same: ustaw „Moje ikony” jako styl ikon w telefonie (dotknij, by zobaczyć jak)."
+                android:text="💡 Z Shizuku „Zmień ikonę” sama ustawia ikonę na ekranie głównym (dotknij, by zobaczyć jak)."
                 android:textColor="@color/brand_on_container"
                 android:textSize="13sp" />
         </LinearLayout>
