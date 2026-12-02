@@ -60,9 +60,10 @@ class ChoiceStore(context: Context) {
 
     fun load(pkg: String): Bitmap? = BitmapFactory.decodeFile(file(pkg).absolutePath)
 
+    /** Najnowsze wybory na początku – w OxygenOS będą pierwsze w zakładce „Moje ikony”. */
     fun all(): List<String> =
         (dir.listFiles() ?: emptyArray())
             .filter { it.name.endsWith(".png") }
+            .sortedByDescending { it.lastModified() }
             .map { it.name.removeSuffix(".png") }
-            .sorted()
 }

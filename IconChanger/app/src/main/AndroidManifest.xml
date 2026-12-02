@@ -26,29 +26,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Dzięki temu launcher widzi Icon Changer jako „paczkę ikon” -->
-        <activity-alias
-            android:name=".IconPackEntry"
-            android:exported="true"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="org.adw.launcher.THEMES" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="com.novalauncher.THEME" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="com.teslacoilsw.launcher.THEME" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="com.anddoes.launcher.THEME" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="com.gau.go.launcherex.theme" />
-            </intent-filter>
-        </activity-alias>
-
         <!-- Własny wybierak ikon, który launcher może otworzyć z „Edytuj” -->
         <activity
             android:name=".IconPickerActivity"
