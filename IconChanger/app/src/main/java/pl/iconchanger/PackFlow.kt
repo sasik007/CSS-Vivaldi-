@@ -48,6 +48,10 @@ object PackFlow {
                     val r = PackBuilder(activity).build()
                     if (silent) {
                         ShizukuInstall.install(r.apk)?.let { error("Shizuku: $it") }
+                        if (refreshLauncher(activity)) homePackage(activity)?.let {
+                            Thread.sleep(800) // launcher musi najpierw zauważyć aktualizację
+                            ShizukuInstall.restartLauncher(it)
+                        }
                     } else {
                         Installer.install(activity, r.apk)
                     }
@@ -64,16 +68,19 @@ object PackFlow {
                         .setTitle("Gotowe ✔")
                         .setMessage(
                             (if (silent) "" else "Najpierw naciśnij „Zainstaluj” / „Aktualizuj” w oknie systemu.\n\n") +
-                            "Potem przytrzymaj ikonę aplikacji → Edytuj → zakładka „Moje ikony” → " +
-                            "Twoja ikona jest pierwsza.\n\nTa wskazówka pokaże się tylko raz."
+                            "Pierwszy raz dla danej aplikacji: przytrzymaj jej ikonę → Edytuj → " +
+                            "zakładka „Moje ikony” → Twoja ikona jest pierwsza.\n\n" +
+                            "Każda kolejna zmiana ikony tej aplikacji podmieni się już sama" +
+                            (if (silent) " – od razu, w tle." else " po zatwierdzeniu aktualizacji.") +
+                            "\n\nTa wskazówka pokaże się tylko raz."
                         )
                         .setPositiveButton("OK", null)
                         .show()
                 } else {
                     Toast.makeText(
                         activity,
-                        if (silent) "Gotowe ✔ Edytuj → „Moje ikony”"
-                        else "Potwierdź aktualizację, potem Edytuj → „Moje ikony”",
+                        if (silent) "Ikona zmieniona ✔"
+                        else "Potwierdź aktualizację – ikona zmieni się sama",
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -88,6 +95,17 @@ object PackFlow {
                     .show()
             }
         }
+    }
+
+    fun refreshLauncher(c: Context) = prefs(c).getBoolean("refreshLauncher", true)
+    fun setRefreshLauncher(c: Context, v: Boolean) = prefs(c).edit().putBoolean("refreshLauncher", v).apply()
+
+    private fun homePackage(c: Context): String? {
+        val ri = c.packageManager.resolveActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+            android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
+        )
+        return ri?.activityInfo?.packageName?.takeIf { it != "android" && it != c.packageName }
     }
 
     /** Wybór kształtu ikon. */

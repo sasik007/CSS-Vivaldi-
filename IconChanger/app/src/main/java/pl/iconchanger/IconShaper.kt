@@ -52,13 +52,14 @@ object IconShaper {
         if (shape == IconShape.NONE) return Bitmap.createScaledBitmap(soft, size, size, true)
 
         val square = squareContent(soft) ?: return Bitmap.createScaledBitmap(soft, size, size, true)
-        val bg = edgeColor(square) ?: Color.WHITE
+        val edge = edgeColor(square)
+        // ikona z własnym tłem: wypełnia kształt; sam znak bez tła: mniejszy, na białym tle
+        val bg = edge ?: Color.WHITE
+        val zoom = if (edge != null) 1.08f else 0.62f
 
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         canvas.drawColor(bg)
-        // lekkie powiększenie chowa oryginalną krawędź kształtu ikony
-        val zoom = 1.06f
         val d = size * zoom
         val off = (size - d) / 2f
         canvas.drawBitmap(
@@ -120,7 +121,8 @@ object IconShaper {
         b.getPixels(px, 0, w, 0, 0, w, h)
         var l = w; var t = h; var rr = -1; var bb = -1
         for (y in 0 until h) for (x in 0 until w) {
-            if ((px[y * w + x] ushr 24) > 24) {
+            // tylko pełne piksele – cień pod ikoną (półprzezroczysty) jest pomijany
+            if ((px[y * w + x] ushr 24) >= 230) {
                 if (x < l) l = x; if (x > rr) rr = x
                 if (y < t) t = y; if (y > bb) bb = y
             }
@@ -140,14 +142,17 @@ object IconShaper {
     /** Kolor przy brzegu ikony – nim wypełniamy rogi nowego kształtu. */
     private fun edgeColor(b: Bitmap): Int? {
         val c = b.width / 2f
-        var rs = 0L; var gs = 0L; var bs = 0L; var n = 0
+        val rs = ArrayList<Int>(); val gs = ArrayList<Int>(); val bs = ArrayList<Int>()
         for (i in 0 until 16) {
             val a = 2 * Math.PI * i / 16
-            val x = (c + c * 0.86f * cos(a)).toInt().coerceIn(0, b.width - 1)
-            val y = (c + c * 0.86f * sin(a)).toInt().coerceIn(0, b.height - 1)
+            val x = (c + c * 0.80f * cos(a)).toInt().coerceIn(0, b.width - 1)
+            val y = (c + c * 0.80f * sin(a)).toInt().coerceIn(0, b.height - 1)
             val p = b.getPixel(x, y)
-            if (Color.alpha(p) > 200) { rs += Color.red(p); gs += Color.green(p); bs += Color.blue(p); n++ }
+            if (Color.alpha(p) >= 230) { rs += Color.red(p); gs += Color.green(p); bs += Color.blue(p) }
         }
-        return if (n >= 6) Color.rgb((rs / n).toInt(), (gs / n).toInt(), (bs / n).toInt()) else null
+        if (rs.size < 12) return null
+        // mediana – odporna na pojedyncze kolorowe elementy przy brzegu
+        fun med(l: ArrayList<Int>) = l.sorted()[l.size / 2]
+        return Color.rgb(med(rs), med(gs), med(bs))
     }
 }

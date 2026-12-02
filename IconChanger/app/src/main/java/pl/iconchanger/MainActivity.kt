@@ -2,18 +2,13 @@ package pl.iconchanger
 
 import android.content.ComponentName
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.drawable.toBitmap
@@ -22,25 +17,39 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
 
 class MainActivity : AppCompatActivity() {
     private lateinit var store: ChoiceStore
     private lateinit var adapter: AppAdapter
     private lateinit var info: TextView
-    private lateinit var buildButton: Button
-    private lateinit var shapeButton: Button
+    private lateinit var chipPacks: Chip
+    private lateinit var chipShizuku: Chip
+    private lateinit var buildButton: MaterialButton
+    private lateinit var shapeButton: MaterialButton
     private var packCount = 0
     private var loaded = false
+
+    private val shizukuListener = Shizuku.OnRequestPermissionResultListener { _, _ ->
+        runOnUiThread { if (loaded) refresh() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         store = ChoiceStore(this)
         info = findViewById(R.id.info)
+        chipPacks = findViewById(R.id.chipPacks)
+        chipShizuku = findViewById(R.id.chipShizuku)
         buildButton = findViewById(R.id.build)
+        shapeButton = findViewById(R.id.shape)
         val progress = findViewById<ProgressBar>(R.id.progress)
         val list = findViewById<RecyclerView>(R.id.list)
 
@@ -57,7 +66,7 @@ class MainActivity : AppCompatActivity() {
                 if (store.has(app.packageName)) {
                     AlertDialog.Builder(this)
                         .setTitle(app.label)
-                        .setMessage("Usunąć wybraną ikonę z „Moich ikon”?")
+                        .setMessage("Usunąć tę ikonę z „Moich ikon”?")
                         .setPositiveButton("Usuń") { _, _ ->
                             store.remove(app.packageName); refresh()
                         }
@@ -68,15 +77,22 @@ class MainActivity : AppCompatActivity() {
         )
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter
-        findViewById<EditText>(R.id.search).doAfterTextChanged { adapter.filter(it?.toString().orEmpty()) }
+        findViewById<TextInputEditText>(R.id.search).doAfterTextChanged {
+            adapter.query = it?.toString().orEmpty(); adapter.apply()
+        }
+        findViewById<ChipGroup>(R.id.filter).setOnCheckedStateChangeListener { _, ids ->
+            adapter.onlyChanged = ids.firstOrNull() == R.id.chipChanged; adapter.apply()
+        }
         buildButton.setOnClickListener { buildPack() }
-        shapeButton = findViewById(R.id.shape)
         shapeButton.setOnClickListener {
             PackFlow.chooseShape(this) {
                 refresh()
                 if (store.all().isNotEmpty()) buildPack()
             }
         }
+        chipShizuku.setOnClickListener { showShizukuInfo() }
+
+        try { Shizuku.addRequestPermissionResultListener(shizukuListener) } catch (e: Throwable) {}
         ShizukuInstall.requestIfNeeded()
 
         lifecycleScope.launch {
@@ -85,10 +101,15 @@ class MainActivity : AppCompatActivity() {
             }
             progress.isVisible = false
             packCount = packs.size
-            adapter.setItems(apps)
+            adapter.all = apps
             loaded = true
             refresh()
         }
+    }
+
+    override fun onDestroy() {
+        try { Shizuku.removeRequestPermissionResultListener(shizukuListener) } catch (e: Throwable) {}
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -98,21 +119,44 @@ class MainActivity : AppCompatActivity() {
 
     private fun refresh() {
         val chosen = store.all().size
-        info.text = buildString {
-            append(if (packCount == 0) "Nie znaleziono paczek ikon – zainstaluj jakąś z Google Play."
-                   else "Znalezione paczki ikon: $packCount.")
-            append("\nDotknij aplikację → dotknij ikonę → „Zmień ikonę”. Przytrzymaj, aby usunąć.")
-            append(if (ShizukuInstall.granted()) "\nShizuku: aktywne – instalacja bez potwierdzania ✔" else "")
+        info.text = if (packCount == 0)
+            "Nie znaleziono paczek ikon – zainstaluj jakąś z Google Play."
+        else "Wybierz aplikację, potem ikonę z dowolnej paczki."
+        chipPacks.text = "Paczki ikon: $packCount"
+        chipShizuku.text = when {
+            ShizukuInstall.granted() -> "Shizuku: zmiana od razu ✔"
+            ShizukuInstall.running() -> "Shizuku: daj dostęp"
+            else -> "Shizuku: wyłączone"
         }
-        shapeButton.text = "Kształt ikon: ${ShapeSettings.get(this).label}"
-        buildButton.text = "Zaktualizuj „Moje ikony” ($chosen)"
+        shapeButton.text = "Kształt: ${ShapeSettings.get(this).label.substringBefore(" (")}"
+        buildButton.text = "Aktualizuj ($chosen)"
         buildButton.isEnabled = chosen > 0
-        adapter.notifyDataSetChanged()
+        adapter.apply()
+    }
+
+    private fun showShizukuInfo() {
+        if (ShizukuInstall.running() && !ShizukuInstall.granted()) {
+            ShizukuInstall.requestIfNeeded(); return
+        }
+        val refresh = PackFlow.refreshLauncher(this)
+        AlertDialog.Builder(this)
+            .setTitle("Shizuku")
+            .setMessage(
+                if (ShizukuInstall.granted())
+                    "Działa ✔ Ikony zmieniają się od razu, w tle, bez potwierdzania instalacji."
+                else
+                    "Uruchom aplikację Shizuku (przez debugowanie bezprzewodowe), a potem wróć tutaj. " +
+                    "Wtedy ikony będą się zmieniać od razu, bez okna „Zainstaluj”."
+            )
+            .setMultiChoiceItems(
+                arrayOf("Odśwież ekran główny po zmianie"), booleanArrayOf(refresh)
+            ) { _, _, checked -> PackFlow.setRefreshLauncher(this, checked) }
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     private fun buildPack() {
         buildButton.isEnabled = false
-        buildButton.text = "Budowanie paczki…"
         PackFlow.buildAndInstall(this) { refresh() }
     }
 
@@ -120,16 +164,16 @@ class MainActivity : AppCompatActivity() {
         val onClick: (AppEntry) -> Unit,
         val onLongClick: (AppEntry) -> Unit,
     ) : RecyclerView.Adapter<AppAdapter.VH>() {
-        private var all: List<AppEntry> = emptyList()
+        var all: List<AppEntry> = emptyList()
+        var query = ""
+        var onlyChanged = false
         private var shown: List<AppEntry> = emptyList()
-        private var query = ""
 
-        fun setItems(items: List<AppEntry>) { all = items; filter(query) }
-
-        fun filter(q: String) {
-            query = q.trim().lowercase()
-            shown = if (query.isEmpty()) all else all.filter {
-                it.label.lowercase().contains(query) || it.packageName.contains(query)
+        fun apply() {
+            val q = query.trim().lowercase()
+            shown = all.filter {
+                (!onlyChanged || store.has(it.packageName)) &&
+                    (q.isEmpty() || it.label.lowercase().contains(q) || it.packageName.contains(q))
             }
             notifyDataSetChanged()
         }
@@ -138,7 +182,7 @@ class MainActivity : AppCompatActivity() {
             val icon: ImageView = v.findViewById(R.id.icon)
             val label: TextView = v.findViewById(R.id.label)
             val pkg: TextView = v.findViewById(R.id.pkg)
-            val arrow: TextView = v.findViewById(R.id.arrow)
+            val chosenBox: View = v.findViewById(R.id.chosenBox)
             val chosen: ImageView = v.findViewById(R.id.chosen)
         }
 
@@ -156,8 +200,7 @@ class MainActivity : AppCompatActivity() {
                     .toBitmap(144, 144)
             }
             val has = store.has(app.packageName)
-            h.arrow.isVisible = has
-            h.chosen.isVisible = has
+            h.chosenBox.isVisible = has
             if (has) {
                 val key = "chosen:${app.packageName}:${store.version(app.packageName)}:${ShapeSettings.get(this@MainActivity)}"
                 IconLoader.load(h.chosen, lifecycleScope, key) { store.loadShaped(app.packageName) }
@@ -166,7 +209,4 @@ class MainActivity : AppCompatActivity() {
             h.itemView.setOnLongClickListener { onLongClick(app); true }
         }
     }
-
-    @Suppress("unused")
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 }

@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_bg">#6750A4</color>
-    <color name="selected">#556750A4</color>
+    <color name="ic_bg">#E8423F</color>
+    <color name="brand">#E8423F</color>
+    <color name="brand_on">#FFFFFF</color>
+    <color name="brand_container">#FFDAD6</color>
+    <color name="brand_on_container">#410003</color>
+    <color name="surface">#FFF8F7</color>
+    <color name="card">#FFFFFF</color>
+    <color name="selected">#33E8423F</color>
+    <color name="muted">#6F5F5E</color>
 </resources>

@@ -25,18 +25,28 @@ object ShizukuInstall {
         } catch (e: Throwable) { /* brak Shizuku */ }
     }
 
-    /** Zwraca null przy sukcesie albo opis błędu. */
-    fun install(apk: File): String? {
+    private fun exec(cmd: Array<String>, stdin: File? = null): Pair<Int, String> {
         val m = Shizuku::class.java.getDeclaredMethod(
             "newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java
         )
         m.isAccessible = true
-        val p = m.invoke(
-            null, arrayOf("pm", "install", "-r", "-S", apk.length().toString()), null, null
-        ) as Process
-        p.outputStream.use { o -> apk.inputStream().use { it.copyTo(o) } }
+        val p = m.invoke(null, cmd, null, null) as Process
+        p.outputStream.use { o -> stdin?.inputStream()?.use { it.copyTo(o) } }
         val out = p.inputStream.bufferedReader().readText() + p.errorStream.bufferedReader().readText()
-        val code = p.waitFor()
+        return p.waitFor() to out
+    }
+
+    /** Zwraca null przy sukcesie albo opis błędu. */
+    fun install(apk: File): String? {
+        val (code, out) = exec(arrayOf("pm", "install", "-r", "-S", apk.length().toString()), apk)
         return if (code == 0 && out.contains("Success")) null else out.ifBlank { "kod $code" }
+    }
+
+    /**
+     * Restart ekranu głównego, żeby launcher od razu wczytał nowe ikony
+     * z paczki (zwykle trwa to sekundę, nic nie znika).
+     */
+    fun restartLauncher(homePackage: String) {
+        runCatching { exec(arrayOf("am", "force-stop", homePackage)) }
     }
 }
