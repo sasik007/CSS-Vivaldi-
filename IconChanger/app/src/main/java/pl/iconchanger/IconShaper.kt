@@ -73,6 +73,31 @@ object IconShaper {
         return out
     }
 
+    /**
+     * Oryginalna ikona aplikacji w wybranym kształcie. Ikony adaptacyjne
+     * (większość nowych aplikacji) rysujemy z warstw, bez systemowej maski.
+     */
+    fun fromAppIcon(d: android.graphics.drawable.Drawable, shape: IconShape, size: Int = SIZE): Bitmap {
+        if (d is AdaptiveIconDrawable && shape != IconShape.NONE) {
+            val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val c = Canvas(out)
+            // warstwy mają 108dp, widoczne jest środkowe 72dp → 25% zapasu z każdej strony
+            val inset = size / 4
+            for (layer in listOfNotNull(d.background, d.foreground)) {
+                layer.setBounds(-inset, -inset, size + inset, size + inset)
+                layer.draw(c)
+            }
+            val mask = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            Canvas(mask).drawPath(path(shape, size), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK })
+            c.drawBitmap(mask, 0f, 0f, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
+            return out
+        }
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        d.setBounds(0, 0, size, size)
+        d.draw(Canvas(bmp))
+        return apply(bmp, shape, size)
+    }
+
     fun path(shape: IconShape, size: Int): Path {
         val s = size.toFloat()
         val r = s / 2f

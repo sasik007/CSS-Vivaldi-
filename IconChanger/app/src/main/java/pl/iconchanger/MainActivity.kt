@@ -163,7 +163,7 @@ class MainActivity : AppCompatActivity() {
         }
         shapeButton.text = "Kształt: ${ShapeSettings.get(this).label.substringBefore(" (")}"
         buildButton.text = "Aktualizuj ($chosen)"
-        buildButton.isEnabled = chosen > 0 || base != null
+        buildButton.isEnabled = chosen > 0 || base != null || PackFlow.includeAll(this)
         adapter.apply()
     }
 
@@ -176,21 +176,21 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Shizuku")
             .setMessage(
                 if (ShizukuInstall.granted())
-                    "Działa ✔ Po „Zmień ikonę” aplikacja sama aktualizuje paczkę i robi za Ciebie " +
-                    "Edytuj → „Moje ikony”. Nie dotykaj ekranu przez kilka sekund."
+                    "Działa ✔ Zmiany ikon i kształtu zapisują się w tle, bez okna instalacji, " +
+                    "a ekran główny od razu je pokazuje."
                 else
                     "Uruchom aplikację Shizuku (przez debugowanie bezprzewodowe), a potem wróć tutaj. " +
                     "Wtedy ikony będą się zmieniać od razu, bez okna „Zainstaluj”."
             )
             .setMultiChoiceItems(
                 arrayOf(
-                    "Ustawiaj ikonę w launcherze automatycznie (Edytuj → Moje ikony)",
-                    "Odśwież ekran główny po zmianie"
+                    "Odśwież ekran główny po zmianie (zalecane)",
+                    "Eksperyment: klikaj „Edytuj” za mnie (widoczne)"
                 ),
-                booleanArrayOf(PackFlow.autoApply(this), refresh)
+                booleanArrayOf(refresh, PackFlow.autoApply(this))
             ) { _, which, checked ->
-                if (which == 0) PackFlow.setAutoApply(this, checked)
-                else PackFlow.setRefreshLauncher(this, checked)
+                if (which == 0) PackFlow.setRefreshLauncher(this, checked)
+                else PackFlow.setAutoApply(this, checked)
             }
             .setPositiveButton("OK", null)
             .show()
@@ -198,14 +198,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun showGlobalHelp() {
         AlertDialog.Builder(this)
-            .setTitle("Automatyczna zmiana ikon")
+            .setTitle("Jak to działa")
             .setMessage(
-                "Zostaw w ustawieniach telefonu zwykły styl ikon OxygenOS – wtedy kształt zmienisz w systemie.\n\n" +
-                "Z Shizuku: dotknij aplikację → wybierz ikonę → „Zmień ikonę”. Aplikacja sama przejdzie na " +
-                "ekran główny, przytrzyma ikonę, wybierze Edytuj → „Moje ikony” i ustawi ją. " +
-                "Przez te kilka sekund nie dotykaj ekranu.\n\n" +
-                "Bez Shizuku zrób to ręcznie: przytrzymaj ikonę → Edytuj → „Moje ikony”."
+                "„Moje ikony” zawierają WSZYSTKIE Twoje aplikacje: wybrane przez Ciebie ikony, " +
+                "a reszta – ikonę z paczki bazowej albo własną – wszystko w jednym kształcie.\n\n" +
+                "1. Naciśnij „Aktualizuj”.\n" +
+                "2. Ustaw raz w telefonie: Ustawienia → Tapety i styl → Ikony → „Moje ikony”.\n\n" +
+                "Potem każda zmiana ikony i kształtu (przycisk „Kształt” tutaj) pojawia się sama. " +
+                "Z Shizuku – w tle, bez żadnych okien."
             )
+            .setMultiChoiceItems(
+                arrayOf("Wszystkie aplikacje w „Moich ikonach” (zalecane)"),
+                booleanArrayOf(PackFlow.includeAll(this))
+            ) { _, _, checked -> PackFlow.setIncludeAll(this, checked); refresh() }
             .setPositiveButton("OK", null)
             .show()
     }

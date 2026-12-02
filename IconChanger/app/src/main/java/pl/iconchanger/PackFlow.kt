@@ -77,8 +77,11 @@ object PackFlow {
                         .setTitle("Gotowe ✔")
                         .setMessage(
                             (if (silent) "" else "Najpierw naciśnij „Zainstaluj” / „Aktualizuj” w oknie systemu.\n\n") +
-                            "Przytrzymaj ikonę aplikacji → Edytuj → zakładka „Moje ikony” → Twoja ikona.\n\n" +
-                            "Z Shizuku aplikacja zrobi to za Ciebie automatycznie.\n\n" +
+                            "Ustaw RAZ „Moje ikony” jako styl ikon telefonu:\n" +
+                            "Ustawienia → Tapety i styl → Ikony → „Moje ikony”.\n\n" +
+                            "Od tej chwili każda zmiana ikony lub kształtu w tej aplikacji pojawi się sama" +
+                            (if (silent) ", w tle." else " po potwierdzeniu aktualizacji.") +
+                            " Kształt wszystkich ikon zmieniasz tutaj przyciskiem „Kształt”.\n\n" +
                             "Ta wskazówka pokaże się tylko raz."
                         )
                         .setPositiveButton("OK", null)
@@ -86,7 +89,7 @@ object PackFlow {
                 } else {
                     Toast.makeText(
                         activity,
-                        if (silent) "Gotowe ✔ „Moje ikony” zaktualizowane"
+                        if (silent) "Gotowe ✔ ikony zaktualizowane"
                         else "Potwierdź aktualizację „Moich ikon”",
                         Toast.LENGTH_LONG
                     ).show()
@@ -104,8 +107,12 @@ object PackFlow {
         }
     }
 
-    fun autoApply(c: Context) = prefs(c).getBoolean("autoApply", true)
-    fun setAutoApply(c: Context, v: Boolean) = prefs(c).edit().putBoolean("autoApply", v).apply()
+    fun autoApply(c: Context) = prefs(c).getBoolean("autoApply2", false)
+    fun setAutoApply(c: Context, v: Boolean) = prefs(c).edit().putBoolean("autoApply2", v).apply()
+
+    /** Wszystkie aplikacje w „Moich ikonach” (jeden kształt dla całego telefonu). */
+    fun includeAll(c: Context) = prefs(c).getBoolean("includeAll", true)
+    fun setIncludeAll(c: Context, v: Boolean) = prefs(c).edit().putBoolean("includeAll", v).apply()
 
     fun takeLastLog(c: Context): String? {
         val s = prefs(c).getString("lastLog", null)

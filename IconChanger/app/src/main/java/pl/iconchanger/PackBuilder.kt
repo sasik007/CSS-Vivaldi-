@@ -15,7 +15,7 @@ import java.util.zip.ZipOutputStream
 
 object MyPack {
     const val PACKAGE = "pl.iconchanger.mypack"
-    const val MAX_SLOTS = 300
+    const val MAX_SLOTS = 500
     fun slotName(i: Int) = "slot_%03d".format(i)
 }
 
@@ -32,7 +32,9 @@ class PackBuilder(private val context: Context) {
         val store = ChoiceStore(context)
         val chosen = store.all()
         val base = PackFlow.basePack(context)
-        require(chosen.isNotEmpty() || base != null) { "Nie wybrano jeszcze żadnej ikony." }
+        require(chosen.isNotEmpty() || base != null || PackFlow.includeAll(context)) {
+            "Nie wybrano jeszcze żadnej ikony."
+        }
 
         val appfilter = ArrayList<Axml.Node>()
         val drawables = arrayListOf(Axml.Node("category", listOf("title" to "Moje ikony")))
@@ -41,14 +43,14 @@ class PackBuilder(private val context: Context) {
         val shape = ShapeSettings.get(context)
         var count = 0
 
-        fun add(pkg: String, activities: List<String>, bitmap: android.graphics.Bitmap) {
+        val added = HashSet<String>()
+
+        fun addBytes(pkg: String, activities: List<String>, png: ByteArray) {
             // najnowsza ikona = slot_000, więc jest pierwsza w „Moje ikony”
-            // niezależnie od tego, jak OxygenOS sortuje (OxygenOS i tak zapisuje kopię obrazka)
             val slot = count
             if (slot >= MyPack.MAX_SLOTS) { skipped += pkg; return }
-            val bytes = java.io.ByteArrayOutputStream()
-            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes)
-            slotPng[slot] = bytes.toByteArray()
+            added += pkg
+            slotPng[slot] = png
             val name = MyPack.slotName(slot)
             for (act in activities) {
                 appfilter += Axml.Node(
@@ -58,6 +60,12 @@ class PackBuilder(private val context: Context) {
             }
             drawables += Axml.Node("item", listOf("drawable" to name))
             count++
+        }
+
+        fun add(pkg: String, activities: List<String>, bitmap: android.graphics.Bitmap) {
+            val bytes = java.io.ByteArrayOutputStream()
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes)
+            addBytes(pkg, activities, bytes.toByteArray())
         }
 
         // 1) Twoje wybrane ikony (najnowsze najpierw)
@@ -74,12 +82,37 @@ class PackBuilder(private val context: Context) {
             val data = manager.loadPack(base, false)
             val ids = data.icons.associate { it.name to it.resId }
             for (app in Apps.load(context)) {
-                if (app.packageName in chosen) continue
+                if (app.packageName in added) continue
                 val activities = Apps.launcherActivities(context, app.packageName)
                 val match = manager.findMatch(data, app.packageName, activities) ?: continue
                 val id = ids[match] ?: continue
                 val bmp = manager.loadBitmap(base, id, IconShaper.SIZE) ?: continue
                 add(app.packageName, activities, IconShaper.apply(bmp, shape))
+            }
+        }
+        // 3) Wszystkie pozostałe aplikacje: ich własna ikona w Twoim kształcie –
+        //    dzięki temu cały telefon ma jeden kształt, ustawiany w tej aplikacji
+        if (PackFlow.includeAll(context)) {
+            val cache = File(context.cacheDir, "shaped").apply { mkdirs() }
+            val pm = context.packageManager
+            for (app in Apps.load(context)) {
+                if (app.packageName in added) continue
+                val activities = Apps.launcherActivities(context, app.packageName)
+                if (activities.isEmpty()) continue
+                val ver = runCatching { pm.getPackageInfo(app.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+                val cached = File(cache, "${shape.name}_${app.packageName}_$ver.png")
+                if (cached.exists()) {
+                    addBytes(app.packageName, activities, cached.readBytes()); continue
+                }
+                val bmp = runCatching {
+                    IconShaper.fromAppIcon(
+                        pm.getActivityIcon(android.content.ComponentName(app.packageName, app.activity)), shape
+                    )
+                }.getOrNull() ?: continue
+                val bytes = java.io.ByteArrayOutputStream()
+                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes)
+                runCatching { cached.writeBytes(bytes.toByteArray()) }
+                addBytes(app.packageName, activities, bytes.toByteArray())
             }
         }
         require(count > 0) { "Brak ikon do zapisania." }

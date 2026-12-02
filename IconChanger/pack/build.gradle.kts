@@ -24,7 +24,7 @@ abstract class GenSlotsTask : DefaultTask() {
 }
 
 val genSlots = tasks.register<GenSlotsTask>("genSlots") {
-    count.set(300)
+    count.set(500)
 }
 
 android {
