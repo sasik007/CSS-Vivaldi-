@@ -100,55 +100,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildPack() {
-        if (!packageManager.canRequestPackageInstalls()) {
-            AlertDialog.Builder(this)
-                .setTitle("Potrzebne pozwolenie")
-                .setMessage("Aby zainstalować paczkę „Moje ikony”, zezwól tej aplikacji na instalowanie nieznanych aplikacji, a potem wróć i naciśnij przycisk ponownie.")
-                .setPositiveButton("Otwórz ustawienia") { _, _ ->
-                    startActivity(
-                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
-                    )
-                }
-                .setNegativeButton("Anuluj", null)
-                .show()
-            return
-        }
         buildButton.isEnabled = false
         buildButton.text = "Budowanie paczki…"
-        lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val r = PackBuilder(this@MainActivity).build()
-                    Installer.install(this@MainActivity, r.apk)
-                    r
-                }
-            }
-            refresh()
-            result.onSuccess { r ->
-                val skippedText = if (r.skipped.isEmpty()) "" else
-                    "\n\nPominięto (nie są zainstalowane): ${r.skipped.joinToString()}"
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Paczka gotowa (${r.iconCount} ikon)")
-                    .setMessage(
-                        "Potwierdź instalację/aktualizację w oknie systemu.\n\n" +
-                        "Potem w OxygenOS:\n" +
-                        "• przytrzymaj ikonę aplikacji → Edytuj → wybierz paczkę „Moje ikony” – " +
-                        "zobaczysz tam tylko swoje wybrane ikony,\n" +
-                        "• albo: Ustawienia → Tapety i styl → Ikony → „Moje ikony”, " +
-                        "żeby podmienić od razu wszystkie wybrane.\n\n" +
-                        "Po zmianach wystarczy znów nacisnąć „Zbuduj i zainstaluj” – paczka się zaktualizuje." +
-                        skippedText
-                    )
-                    .setPositiveButton("OK", null)
-                    .show()
-            }.onFailure { e ->
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Błąd")
-                    .setMessage(e.message ?: e.toString())
-                    .setPositiveButton("OK", null)
-                    .show()
-            }
-        }
+        PackFlow.buildAndInstall(this) { refresh() }
     }
 
     private inner class AppAdapter(

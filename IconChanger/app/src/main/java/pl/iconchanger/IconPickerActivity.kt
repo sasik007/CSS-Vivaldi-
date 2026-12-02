@@ -21,6 +21,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
@@ -95,12 +96,7 @@ class IconPickerActivity : AppCompatActivity() {
 
         findViewById<EditText>(R.id.search).doAfterTextChanged { adapter.filter(it?.toString().orEmpty()) }
         findViewById<Button>(R.id.gallery).setOnClickListener { pickImage.launch("image/*") }
-        saveButton.setOnClickListener {
-            val bmp = selected ?: return@setOnClickListener
-            store.save(appPkg, bmp)
-            Toast.makeText(this, "Zapisano. Zbuduj paczkę na ekranie głównym.", Toast.LENGTH_SHORT).show()
-            finish()
-        }
+        saveButton.setOnClickListener { selected?.let { applyIcon(it) } }
         unlisted.setOnCheckedChangeListener { _, _ -> currentPack?.let { loadPack(it) } }
 
         lifecycleScope.launch {
@@ -165,6 +161,34 @@ class IconPickerActivity : AppCompatActivity() {
         selected = bmp
         preview.setImageBitmap(bmp)
         saveButton.isEnabled = true
+        saveButton.text = "✔ Zatwierdź i zmień ikonę"
+        confirm(bmp)
+    }
+
+    /** Okno potwierdzenia od razu po dotknięciu ikony. */
+    private fun confirm(bmp: Bitmap) {
+        val size = (96 * resources.displayMetrics.density).toInt()
+        val image = ImageView(this).apply {
+            setImageBitmap(bmp)
+            layoutParams = android.widget.LinearLayout.LayoutParams(size, size)
+        }
+        val box = android.widget.LinearLayout(this).apply {
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, size / 4, 0, 0)
+            addView(image)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Ustawić tę ikonę dla „$title”?")
+            .setView(box)
+            .setPositiveButton("Zmień ikonę") { _, _ -> applyIcon(bmp) }
+            .setNegativeButton("Wybierz inną", null)
+            .show()
+    }
+
+    private fun applyIcon(bmp: Bitmap) {
+        store.save(appPkg, bmp)
+        saveButton.isEnabled = false
+        PackFlow.buildAndInstall(this) { saveButton.isEnabled = true }
     }
 
     private fun decodeSquare(uri: Uri): Bitmap? {
