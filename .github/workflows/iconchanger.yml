@@ -31,6 +31,14 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk IconChanger.apk
           unzip -l IconChanger.apk | grep pack_template
 
+      - name: Verify on-device pack building (repack + sign)
+        run: |
+          APKSIG=$(find ~/.gradle/caches -name 'apksig-8.7.3.jar' | head -1)
+          unzip -o -q IconChanger.apk assets/pack_template.apk -d /tmp/t
+          java -cp "$APKSIG" ci/VerifyPack.java /tmp/t/assets/pack_template.apk app/src/main/assets
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/zipalign -c -v 4 s.apk | tail -3
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/aapt2 dump xmltree --file res/xml/appfilter.xml s.apk | head -5
+
       - uses: actions/upload-artifact@v4
         with:
           name: IconChanger-apk
