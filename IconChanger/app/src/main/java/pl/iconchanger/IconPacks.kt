@@ -21,7 +21,7 @@ data class PackIcon(val name: String, val resId: Int, val listed: Boolean)
 
 class PackData(val icons: List<PackIcon>, val componentMap: Map<String, String>)
 
-class IconPackManager(context: Context) {
+class IconPackManager(private val context: Context) {
     private val pm = context.packageManager
     private val resCache = ConcurrentHashMap<String, Resources>()
 
@@ -40,7 +40,7 @@ class IconPackManager(context: Context) {
             }
             for (ri in list) {
                 val pkg = ri.activityInfo.packageName
-                if (pkg == MyPack.PACKAGE || pkg in found) continue
+                if (pkg == MyPack.PACKAGE || pkg == context.packageName || pkg in found) continue
                 val label = try {
                     pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
                 } catch (e: Exception) {

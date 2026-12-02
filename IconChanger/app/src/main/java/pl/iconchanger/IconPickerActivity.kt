@@ -1,6 +1,7 @@
 package pl.iconchanger
 
 import android.content.ComponentName
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -57,12 +58,14 @@ class IconPickerActivity : AppCompatActivity() {
     private var currentPack: IconPack? = null
     private var selected: Bitmap? = null
     private var loadJob: Job? = null
+    private var pickMode = false
+    private var selectedRes: Pair<String, String>? = null
     private val adapter = IconAdapter()
 
     private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) lifecycleScope.launch {
             val bmp = withContext(Dispatchers.IO) { decodeSquare(uri) }
-            if (bmp != null) { adapter.selectedKey = null; select(bmp) }
+            if (bmp != null) { adapter.selectedKey = null; selectedRes = null; select(bmp) }
             else Toast.makeText(this@IconPickerActivity, "Nie udało się wczytać obrazu", Toast.LENGTH_SHORT).show()
         }
     }
@@ -70,9 +73,11 @@ class IconPickerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_picker)
-        appPkg = intent.getStringExtra(EXTRA_PKG) ?: return finish()
-        appActivity = intent.getStringExtra(EXTRA_ACTIVITY) ?: return finish()
-        title = intent.getStringExtra(EXTRA_LABEL) ?: appPkg
+        // Tryb wybieraka dla launchera: OxygenOS (lub inny launcher) otwiera nas z „Edytuj”
+        pickMode = intent.getStringExtra(EXTRA_PKG) == null
+        appPkg = intent.getStringExtra(EXTRA_PKG) ?: ""
+        appActivity = intent.getStringExtra(EXTRA_ACTIVITY) ?: ""
+        title = if (pickMode) "Wybierz ikonę" else intent.getStringExtra(EXTRA_LABEL) ?: appPkg
         manager = IconPackManager(this)
         store = ChoiceStore(this)
 
@@ -85,10 +90,11 @@ class IconPickerActivity : AppCompatActivity() {
         val spinner = findViewById<Spinner>(R.id.packs)
         val grid = findViewById<RecyclerView>(R.id.grid)
 
-        try {
+        if (pickMode) original.isVisible = false
+        else try {
             original.setImageDrawable(packageManager.getActivityIcon(ComponentName(appPkg, appActivity)))
         } catch (e: Exception) { /* brak */ }
-        if (store.has(appPkg)) preview.setImageBitmap(store.load(appPkg))
+        if (!pickMode && store.has(appPkg)) preview.setImageBitmap(store.load(appPkg))
 
         val span = (resources.configuration.screenWidthDp / 78).coerceAtLeast(3)
         grid.layoutManager = GridLayoutManager(this, span)
@@ -132,7 +138,7 @@ class IconPickerActivity : AppCompatActivity() {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val data = manager.loadPack(pack.packageName, includeUnlisted)
-                    val match = manager.findMatch(
+                    val match = if (pickMode) null else manager.findMatch(
                         data, appPkg, Apps.launcherActivities(this@IconPickerActivity, appPkg)
                     )
                     // ikona przypisana tej aplikacji przez paczkę – na początek listy
@@ -161,7 +167,7 @@ class IconPickerActivity : AppCompatActivity() {
         selected = bmp
         preview.setImageBitmap(bmp)
         saveButton.isEnabled = true
-        saveButton.text = "✔ Zatwierdź i zmień ikonę"
+        saveButton.text = if (pickMode) "✔ Zastosuj" else "✔ Zatwierdź i zmień ikonę"
         confirm(bmp)
     }
 
@@ -178,17 +184,42 @@ class IconPickerActivity : AppCompatActivity() {
             addView(image)
         }
         AlertDialog.Builder(this)
-            .setTitle("Ustawić tę ikonę dla „$title”?")
+            .setTitle(if (pickMode) "Zastosować tę ikonę?" else "Ustawić tę ikonę dla „$title”?")
             .setView(box)
-            .setPositiveButton("Zmień ikonę") { _, _ -> applyIcon(bmp) }
+            .setPositiveButton(if (pickMode) "Zastosuj" else "Zmień ikonę") { _, _ -> applyIcon(bmp) }
             .setNegativeButton("Wybierz inną", null)
             .show()
     }
 
     private fun applyIcon(bmp: Bitmap) {
+        if (pickMode) {
+            returnToLauncher(bmp)
+            return
+        }
         store.save(appPkg, bmp)
         saveButton.isEnabled = false
         PackFlow.buildAndInstall(this) { saveButton.isEnabled = true }
+    }
+
+    /** Odpowiedź dla launchera wg standardu ADW/Nova (ACTION_PICK_ICON). */
+    @Suppress("DEPRECATION")
+    private fun returnToLauncher(bmp: Bitmap) {
+        val small = Bitmap.createScaledBitmap(bmp, 192, 192, true)
+        val data = Intent().putExtra("icon", small)
+        selectedRes?.let { (pkg, name) ->
+            val res = Intent.ShortcutIconResource()
+            res.packageName = pkg
+            res.resourceName = "$pkg:drawable/$name"
+            data.putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE, res)
+        }
+        // obraz także jako plik – dla launcherów, które czytają Uri
+        try {
+            val dir = java.io.File(cacheDir, "picked").apply { mkdirs() }
+            val f = java.io.File(dir, "icon.png")
+            f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        } catch (e: Exception) { /* nieważne */ }
+        setResult(RESULT_OK, data)
+        finish()
     }
 
     private fun decodeSquare(uri: Uri): Bitmap? {
@@ -250,6 +281,7 @@ class IconPickerActivity : AppCompatActivity() {
             IconLoader.load(h.icon, lifecycleScope, key) { manager.loadBitmap(pkg, item.resId, 144) }
             h.itemView.setOnClickListener {
                 selectedKey = key
+                selectedRes = pkg to item.name
                 lifecycleScope.launch {
                     val bmp = withContext(Dispatchers.IO) { manager.loadBitmap(pkg, item.resId, ICON_SIZE) }
                     if (bmp != null) select(bmp)
