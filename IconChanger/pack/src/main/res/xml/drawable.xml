@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zastępowane na telefonie przez aplikację IconChanger -->
+<resources>
+    <category title="Moje ikony" />
+    <item drawable="slot_000" />
+</resources>

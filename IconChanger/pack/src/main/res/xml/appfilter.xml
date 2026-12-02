@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zastępowane na telefonie przez aplikację IconChanger -->
+<resources>
+    <item component="ComponentInfo{pl.placeholder/pl.placeholder.Main}" drawable="slot_000" />
+</resources>

@@ -1,0 +1,49 @@
+name: Build IconChanger APK
+
+on:
+  push:
+    paths:
+      - "IconChanger/**"
+      - ".github/workflows/iconchanger.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: IconChanger
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Build
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk IconChanger.apk
+          unzip -l IconChanger.apk | grep pack_template
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IconChanger-apk
+          path: IconChanger/IconChanger.apk
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete iconchanger-latest --yes --cleanup-tag || true
+          gh release create iconchanger-latest IconChanger.apk \
+            --title "IconChanger (najnowsza wersja)" \
+            --notes "Pobierz IconChanger.apk na telefon i zainstaluj." \
+            --target "${{ github.sha }}"
