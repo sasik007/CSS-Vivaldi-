@@ -1,3 +1,5 @@
+import java.util.Base64
+
 // Szablon paczki ikon "Moje ikony". Aplikacja IconChanger podmienia w nim
 // pliki slot_XXX.png oraz appfilter.xml / drawable.xml bezpośrednio na telefonie.
 plugins {
@@ -14,7 +16,7 @@ abstract class GenSlotsTask : DefaultTask() {
         dir.deleteRecursively()
         dir.mkdirs()
         // 1x1 przezroczysty PNG – zastępowany przez wybraną ikonę
-        val png = java.util.Base64.getDecoder().decode(
+        val png = Base64.getDecoder().decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
         )
         for (i in 0 until count.get()) dir.resolve("slot_%03d.png".format(i)).writeBytes(png)
