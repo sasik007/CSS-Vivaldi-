@@ -36,9 +36,17 @@
         android:layout_weight="1" />
 
     <Button
+        android:id="@+id/shape"
+        style="?attr/materialButtonOutlinedStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Kształt ikon" />
+
+    <Button
         android:id="@+id/build"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Zbuduj i zainstaluj „Moje ikony”" />
+        android:text="Zaktualizuj „Moje ikony”" />
 </LinearLayout>

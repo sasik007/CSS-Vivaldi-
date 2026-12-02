@@ -94,7 +94,7 @@ class IconPickerActivity : AppCompatActivity() {
         else try {
             original.setImageDrawable(packageManager.getActivityIcon(ComponentName(appPkg, appActivity)))
         } catch (e: Exception) { /* brak */ }
-        if (!pickMode && store.has(appPkg)) preview.setImageBitmap(store.load(appPkg))
+        if (!pickMode && store.has(appPkg)) preview.setImageBitmap(store.loadShaped(appPkg))
 
         val span = (resources.configuration.screenWidthDp / 78).coerceAtLeast(3)
         grid.layoutManager = GridLayoutManager(this, span)
@@ -165,7 +165,7 @@ class IconPickerActivity : AppCompatActivity() {
 
     private fun select(bmp: Bitmap) {
         selected = bmp
-        preview.setImageBitmap(bmp)
+        preview.setImageBitmap(IconShaper.apply(bmp, ShapeSettings.get(this)))
         saveButton.isEnabled = true
         saveButton.text = if (pickMode) "✔ Zastosuj" else "✔ Zatwierdź i zmień ikonę"
         confirm(bmp)
@@ -174,8 +174,9 @@ class IconPickerActivity : AppCompatActivity() {
     /** Okno potwierdzenia od razu po dotknięciu ikony. */
     private fun confirm(bmp: Bitmap) {
         val size = (96 * resources.displayMetrics.density).toInt()
+        val shape = ShapeSettings.get(this)
         val image = ImageView(this).apply {
-            setImageBitmap(bmp)
+            setImageBitmap(IconShaper.apply(bmp, shape))
             layoutParams = android.widget.LinearLayout.LayoutParams(size, size)
         }
         val box = android.widget.LinearLayout(this).apply {
@@ -187,7 +188,13 @@ class IconPickerActivity : AppCompatActivity() {
             .setTitle(if (pickMode) "Zastosować tę ikonę?" else "Ustawić tę ikonę dla „$title”?")
             .setView(box)
             .setPositiveButton(if (pickMode) "Zastosuj" else "Zmień ikonę") { _, _ -> applyIcon(bmp) }
-            .setNegativeButton("Wybierz inną", null)
+            .setNeutralButton("Kształt: ${shape.label.substringBefore(" (")}") { _, _ ->
+                PackFlow.chooseShape(this) {
+                    preview.setImageBitmap(IconShaper.apply(bmp, it))
+                    confirm(bmp)
+                }
+            }
+            .setNegativeButton("Inna", null)
             .show()
     }
 

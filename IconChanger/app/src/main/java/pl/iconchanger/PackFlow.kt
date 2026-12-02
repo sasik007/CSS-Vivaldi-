@@ -1,8 +1,10 @@
 package pl.iconchanger
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -10,15 +12,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Buduje paczkę „Moje ikony” i uruchamia jej instalację (wspólne dla obu ekranów). */
+/** Buduje paczkę „Moje ikony” i instaluje ją (po cichu przez Shizuku, jeśli jest). */
 object PackFlow {
+    private fun prefs(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
     fun buildAndInstall(activity: AppCompatActivity, onFinished: () -> Unit = {}) {
-        if (!activity.packageManager.canRequestPackageInstalls()) {
+        val silent = ShizukuInstall.granted()
+        if (!silent && !activity.packageManager.canRequestPackageInstalls()) {
             AlertDialog.Builder(activity)
-                .setTitle("Potrzebne jedno pozwolenie")
+                .setTitle("Jednorazowe pozwolenie")
                 .setMessage(
-                    "Telefon musi pozwolić tej aplikacji zainstalować paczkę „Moje ikony”.\n\n" +
-                    "Włącz „Zezwalaj z tego źródła”, wróć tutaj i naciśnij jeszcze raz „Zmień ikonę”."
+                    "Włącz „Zezwalaj z tego źródła”, wróć i naciśnij jeszcze raz.\n\n" +
+                    "(Z aplikacją Shizuku to okno i potwierdzanie instalacji nie są potrzebne.)"
                 )
                 .setPositiveButton("Otwórz ustawienia") { _, _ ->
                     activity.startActivity(
@@ -34,32 +39,47 @@ object PackFlow {
             return
         }
         val progress = AlertDialog.Builder(activity)
-            .setMessage("Tworzę paczkę „Moje ikony”…")
+            .setMessage("Aktualizuję „Moje ikony”…")
             .setCancelable(false)
             .show()
         activity.lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val r = PackBuilder(activity).build()
-                    Installer.install(activity, r.apk)
+                    if (silent) {
+                        ShizukuInstall.install(r.apk)?.let { error("Shizuku: $it") }
+                    } else {
+                        Installer.install(activity, r.apk)
+                    }
                     r
                 }
             }
             progress.dismiss()
             onFinished()
             result.onSuccess { r ->
-                val skipped = if (r.skipped.isEmpty()) "" else
-                    "\n\nPominięto (odinstalowane): ${r.skipped.joinToString()}"
-                AlertDialog.Builder(activity)
-                    .setTitle("Prawie gotowe ✔")
-                    .setMessage(
-                        "1. W oknie systemu naciśnij „Zainstaluj” / „Aktualizuj”.\n\n" +
-                        "2. Wyjdź na ekran główny, przytrzymaj ikonę aplikacji → „Edytuj” → " +
-                        "wybierz paczkę „Moje ikony” → dotknij swoją ikonę → „Gotowe”.\n\n" +
-                        "W paczce „Moje ikony” jest ${r.iconCount} Twoich ikon." + skipped
-                    )
-                    .setPositiveButton("OK", null)
-                    .show()
+                val firstTime = !prefs(activity).getBoolean("helpShown", false)
+                if (firstTime) {
+                    prefs(activity).edit().putBoolean("helpShown", true).apply()
+                    AlertDialog.Builder(activity)
+                        .setTitle("Gotowe ✔")
+                        .setMessage(
+                            (if (silent) "" else "Najpierw naciśnij „Zainstaluj” / „Aktualizuj” w oknie systemu.\n\n") +
+                            "Potem przytrzymaj ikonę aplikacji → Edytuj → zakładka „Moje ikony” → " +
+                            "Twoja ikona jest pierwsza.\n\nTa wskazówka pokaże się tylko raz."
+                        )
+                        .setPositiveButton("OK", null)
+                        .show()
+                } else {
+                    Toast.makeText(
+                        activity,
+                        if (silent) "Gotowe ✔ Edytuj → „Moje ikony”"
+                        else "Potwierdź aktualizację, potem Edytuj → „Moje ikony”",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                if (r.skipped.isNotEmpty()) Toast.makeText(
+                    activity, "Pominięto: ${r.skipped.joinToString()}", Toast.LENGTH_LONG
+                ).show()
             }.onFailure { e ->
                 AlertDialog.Builder(activity)
                     .setTitle("Błąd")
@@ -68,5 +88,20 @@ object PackFlow {
                     .show()
             }
         }
+    }
+
+    /** Wybór kształtu ikon. */
+    fun chooseShape(activity: AppCompatActivity, onChosen: (IconShape) -> Unit) {
+        val shapes = IconShape.values()
+        val current = ShapeSettings.get(activity)
+        AlertDialog.Builder(activity)
+            .setTitle("Kształt ikon")
+            .setSingleChoiceItems(shapes.map { it.label }.toTypedArray(), shapes.indexOf(current)) { d, which ->
+                ShapeSettings.set(activity, shapes[which])
+                d.dismiss()
+                onChosen(shapes[which])
+            }
+            .setNegativeButton("Anuluj", null)
+            .show()
     }
 }

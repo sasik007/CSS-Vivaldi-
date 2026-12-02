@@ -43,8 +43,27 @@ object Apps {
 }
 
 /** Wybrane ikony zapisane jako PNG w pamięci aplikacji: files/chosen/<pakiet>.png */
-class ChoiceStore(context: Context) {
+class ChoiceStore(private val context: Context) {
     private val dir = File(context.filesDir, "chosen").apply { mkdirs() }
+    private val slots = context.getSharedPreferences("slots", Context.MODE_PRIVATE)
+
+    /**
+     * Stałe miejsce (slot_XXX) dla każdej aplikacji – dzięki temu ikony już
+     * ustawione w OxygenOS nie zamieniają się po aktualizacji paczki.
+     */
+    fun slotFor(pkg: String): Int {
+        val existing = slots.getInt(pkg, -1)
+        if (existing >= 0) return existing
+        val used = all().filter { it != pkg }.map { slots.getInt(it, -1) }.toSet()
+        var i = 0
+        while (i in used) i++
+        slots.edit().putInt(pkg, i).apply()
+        return i
+    }
+
+    /** Ikona po dopasowaniu do wybranego kształtu. */
+    fun loadShaped(pkg: String): Bitmap? =
+        load(pkg)?.let { IconShaper.apply(it, ShapeSettings.get(context)) }
 
     fun file(pkg: String) = File(dir, "$pkg.png")
     fun has(pkg: String) = file(pkg).exists()
@@ -56,6 +75,7 @@ class ChoiceStore(context: Context) {
 
     fun remove(pkg: String) {
         file(pkg).delete()
+        slots.edit().remove(pkg).apply()
     }
 
     fun load(pkg: String): Bitmap? = BitmapFactory.decodeFile(file(pkg).absolutePath)

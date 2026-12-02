@@ -31,6 +31,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: AppAdapter
     private lateinit var info: TextView
     private lateinit var buildButton: Button
+    private lateinit var shapeButton: Button
     private var packCount = 0
     private var loaded = false
 
@@ -69,6 +70,14 @@ class MainActivity : AppCompatActivity() {
         list.adapter = adapter
         findViewById<EditText>(R.id.search).doAfterTextChanged { adapter.filter(it?.toString().orEmpty()) }
         buildButton.setOnClickListener { buildPack() }
+        shapeButton = findViewById(R.id.shape)
+        shapeButton.setOnClickListener {
+            PackFlow.chooseShape(this) {
+                refresh()
+                if (store.all().isNotEmpty()) buildPack()
+            }
+        }
+        ShizukuInstall.requestIfNeeded()
 
         lifecycleScope.launch {
             val (apps, packs) = withContext(Dispatchers.IO) {
@@ -92,9 +101,11 @@ class MainActivity : AppCompatActivity() {
         info.text = buildString {
             append(if (packCount == 0) "Nie znaleziono paczek ikon – zainstaluj jakąś z Google Play."
                    else "Znalezione paczki ikon: $packCount.")
-            append("\nDotknij aplikację, aby wybrać jej ikonę. Przytrzymaj, aby usunąć wybór.")
+            append("\nDotknij aplikację → dotknij ikonę → „Zmień ikonę”. Przytrzymaj, aby usunąć.")
+            append(if (ShizukuInstall.granted()) "\nShizuku: aktywne – instalacja bez potwierdzania ✔" else "")
         }
-        buildButton.text = "Zbuduj i zainstaluj „Moje ikony” ($chosen)"
+        shapeButton.text = "Kształt ikon: ${ShapeSettings.get(this).label}"
+        buildButton.text = "Zaktualizuj „Moje ikony” ($chosen)"
         buildButton.isEnabled = chosen > 0
         adapter.notifyDataSetChanged()
     }
@@ -148,8 +159,8 @@ class MainActivity : AppCompatActivity() {
             h.arrow.isVisible = has
             h.chosen.isVisible = has
             if (has) {
-                val key = "chosen:${app.packageName}:${store.version(app.packageName)}"
-                IconLoader.load(h.chosen, lifecycleScope, key) { store.load(app.packageName) }
+                val key = "chosen:${app.packageName}:${store.version(app.packageName)}:${ShapeSettings.get(this@MainActivity)}"
+                IconLoader.load(h.chosen, lifecycleScope, key) { store.loadShaped(app.packageName) }
             }
             h.itemView.setOnClickListener { onClick(app) }
             h.itemView.setOnLongClickListener { onLongClick(app); true }

@@ -39,12 +39,17 @@ class PackBuilder(private val context: Context) {
         val slotPng = HashMap<Int, ByteArray>()
         val skipped = ArrayList<String>()
 
-        var slot = 0
-        for (pkg in chosen) {
+        var count = 0
+        for (pkg in chosen) {   // najnowsze najpierw
             val activities = Apps.launcherActivities(context, pkg)
             if (activities.isEmpty()) { skipped += pkg; continue }
+            val slot = store.slotFor(pkg)
+            if (slot >= MyPack.MAX_SLOTS) { skipped += pkg; continue }
+            val shaped = store.loadShaped(pkg) ?: run { skipped += pkg; null } ?: continue
+            val bytes = java.io.ByteArrayOutputStream()
+            shaped.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes)
+            slotPng[slot] = bytes.toByteArray()
             val name = MyPack.slotName(slot)
-            slotPng[slot] = store.file(pkg).readBytes()
             for (act in activities) {
                 appfilter += Axml.Node(
                     "item",
@@ -52,9 +57,9 @@ class PackBuilder(private val context: Context) {
                 )
             }
             drawables += Axml.Node("item", listOf("drawable" to name))
-            slot++
+            count++
         }
-        require(slot > 0) { "Wybrane aplikacje nie są już zainstalowane." }
+        require(count > 0) { "Wybrane aplikacje nie są już zainstalowane." }
 
         val template = File(context.cacheDir, "pack_template.apk")
         context.assets.open("pack_template.apk").use { inp ->
@@ -75,7 +80,7 @@ class PackBuilder(private val context: Context) {
         sign(unsigned, signed)
         unsigned.delete()
         template.delete()
-        return Result(signed, slot, skipped)
+        return Result(signed, count, skipped)
     }
 
     private fun rewrite(
