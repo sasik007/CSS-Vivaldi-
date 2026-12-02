@@ -20,7 +20,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 enum class IconShape(val label: String) {
-    SYSTEM("Systemowy (jak w telefonie)"),
+    SYSTEM("Automatyczny"),
     CIRCLE("Koło"),
     SQUIRCLE("Squircle"),
     ROUNDED("Zaokrąglony kwadrat"),
@@ -130,11 +130,19 @@ object IconShaper {
         }
     }
 
-    /** Kształt ikon ustawiony w systemie (maska ikon adaptacyjnych). */
+    /**
+     * Kształt ikon z systemu. OxygenOS zgłasza tu zwykły kwadrat (zaokrągla
+     * dopiero launcher), więc wtedy używamy zaokrąglonego kwadratu jak w OxygenOS.
+     */
     private fun systemPath(size: Int): Path? = try {
         val d = AdaptiveIconDrawable(ColorDrawable(Color.BLACK), ColorDrawable(Color.BLACK))
         d.setBounds(0, 0, size, size)
-        Path(d.iconMask)
+        val p = Path(d.iconMask)
+        val region = android.graphics.Region().apply {
+            setPath(p, android.graphics.Region(0, 0, size, size))
+        }
+        val corner = maxOf(2, size / 32)
+        if (region.contains(corner, corner)) path(IconShape.ROUNDED, size) else p
     } catch (e: Exception) {
         null
     }

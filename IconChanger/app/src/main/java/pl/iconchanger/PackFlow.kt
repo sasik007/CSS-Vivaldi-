@@ -43,7 +43,7 @@ object PackFlow {
             return
         }
         val progress = AlertDialog.Builder(activity)
-            .setMessage("Aktualizuję „Moje ikony”…\n(z paczką bazową może to potrwać kilkanaście sekund)")
+            .setMessage("Aktualizuję „Moje ikony”…")
             .setCancelable(false)
             .show()
         activity.lifecycleScope.launch {
@@ -70,18 +70,15 @@ object PackFlow {
                     runAutomation(activity, target)
                     return@onSuccess
                 }
-                val firstTime = !prefs(activity).getBoolean("helpShown", false)
+                val firstTime = !prefs(activity).getBoolean("helpShown2", false)
                 if (firstTime) {
-                    prefs(activity).edit().putBoolean("helpShown", true).apply()
+                    prefs(activity).edit().putBoolean("helpShown2", true).apply()
                     AlertDialog.Builder(activity)
                         .setTitle("Gotowe ✔")
                         .setMessage(
                             (if (silent) "" else "Najpierw naciśnij „Zainstaluj” / „Aktualizuj” w oknie systemu.\n\n") +
-                            "Ustaw RAZ „Moje ikony” jako styl ikon telefonu:\n" +
-                            "Ustawienia → Tapety i styl → Ikony → „Moje ikony”.\n\n" +
-                            "Od tej chwili każda zmiana ikony lub kształtu w tej aplikacji pojawi się sama" +
-                            (if (silent) ", w tle." else " po potwierdzeniu aktualizacji.") +
-                            " Kształt wszystkich ikon zmieniasz tutaj przyciskiem „Kształt”.\n\n" +
+                            "Teraz: przytrzymaj ikonę aplikacji → Edytuj → zakładka „Moje ikony” → " +
+                            "Twoja ikona jest pierwsza.\n\n" +
                             "Ta wskazówka pokaże się tylko raz."
                         )
                         .setPositiveButton("OK", null)
@@ -89,8 +86,8 @@ object PackFlow {
                 } else {
                     Toast.makeText(
                         activity,
-                        if (silent) "Gotowe ✔ ikony zaktualizowane"
-                        else "Potwierdź aktualizację „Moich ikon”",
+                        if (silent) "Gotowe ✔ Teraz: Edytuj → „Moje ikony”"
+                        else "Potwierdź aktualizację, potem: Edytuj → „Moje ikony”",
                         Toast.LENGTH_LONG
                     ).show()
                 }

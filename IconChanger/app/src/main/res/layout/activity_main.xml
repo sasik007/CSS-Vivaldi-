@@ -53,13 +53,6 @@
                     android:text="Paczki: …" />
 
                 <com.google.android.material.chip.Chip
-                    android:id="@+id/chipBase"
-                    style="@style/Widget.Material3.Chip.Assist"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Paczka bazowa" />
-
-                <com.google.android.material.chip.Chip
                     android:id="@+id/chipShizuku"
                     style="@style/Widget.Material3.Chip.Assist"
                     android:layout_width="wrap_content"
@@ -72,7 +65,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="💡 Ustaw raz „Moje ikony” jako styl ikon w telefonie – potem ikony i kształt zmieniasz tylko tutaj (dotknij, by zobaczyć jak)."
+                android:text="💡 Po „Zmień ikonę”: przytrzymaj ikonę → Edytuj → „Moje ikony” (dotknij, by zobaczyć więcej)."
                 android:textColor="@color/brand_on_container"
                 android:textSize="13sp" />
         </LinearLayout>

@@ -32,7 +32,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var info: TextView
     private lateinit var chipPacks: Chip
     private lateinit var chipShizuku: Chip
-    private lateinit var chipBase: Chip
     private var packs: List<IconPack> = emptyList()
     private lateinit var buildButton: MaterialButton
     private lateinit var shapeButton: MaterialButton
@@ -50,22 +49,6 @@ class MainActivity : AppCompatActivity() {
         info = findViewById(R.id.info)
         chipPacks = findViewById(R.id.chipPacks)
         chipShizuku = findViewById(R.id.chipShizuku)
-        chipBase = findViewById(R.id.chipBase)
-        chipBase.setOnClickListener {
-            PackFlow.chooseBasePack(this, packs) {
-                refresh()
-                AlertDialog.Builder(this)
-                    .setTitle("Paczka bazowa")
-                    .setMessage(
-                        "Wszystkie pozostałe aplikacje dostaną ikony z tej paczki, przycięte do " +
-                        "Twojego kształtu. Twoje wybrane ikony mają pierwszeństwo.\n\n" +
-                        "Najlepiej działa, gdy „Moje ikony” są ustawione jako styl ikon telefonu."
-                    )
-                    .setPositiveButton("Aktualizuj teraz") { _, _ -> buildPack() }
-                    .setNegativeButton("Później", null)
-                    .show()
-            }
-        }
         findViewById<View>(R.id.tip).setOnClickListener { showGlobalHelp() }
         buildButton = findViewById(R.id.build)
         shapeButton = findViewById(R.id.shape)
@@ -154,8 +137,6 @@ class MainActivity : AppCompatActivity() {
             "Nie znaleziono paczek ikon – zainstaluj jakąś z Google Play."
         else "Wybierz aplikację, potem ikonę z dowolnej paczki."
         chipPacks.text = "Paczki ikon: $packCount"
-        val base = PackFlow.basePack(this)
-        chipBase.text = "Baza: " + (packs.firstOrNull { it.packageName == base }?.label ?: "brak")
         chipShizuku.text = when {
             ShizukuInstall.granted() -> "Shizuku: zmiana od razu ✔"
             ShizukuInstall.running() -> "Shizuku: daj dostęp"
@@ -163,7 +144,7 @@ class MainActivity : AppCompatActivity() {
         }
         shapeButton.text = "Kształt: ${ShapeSettings.get(this).label.substringBefore(" (")}"
         buildButton.text = "Aktualizuj ($chosen)"
-        buildButton.isEnabled = chosen > 0 || base != null || PackFlow.includeAll(this)
+        buildButton.isEnabled = chosen > 0
         adapter.apply()
     }
 
@@ -176,41 +157,29 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Shizuku")
             .setMessage(
                 if (ShizukuInstall.granted())
-                    "Działa ✔ Zmiany ikon i kształtu zapisują się w tle, bez okna instalacji, " +
-                    "a ekran główny od razu je pokazuje."
+                    "Działa ✔ „Moje ikony” aktualizują się w tle, bez okna instalacji."
                 else
                     "Uruchom aplikację Shizuku (przez debugowanie bezprzewodowe), a potem wróć tutaj. " +
                     "Wtedy ikony będą się zmieniać od razu, bez okna „Zainstaluj”."
             )
             .setMultiChoiceItems(
-                arrayOf(
-                    "Odśwież ekran główny po zmianie (zalecane)",
-                    "Eksperyment: klikaj „Edytuj” za mnie (widoczne)"
-                ),
-                booleanArrayOf(refresh, PackFlow.autoApply(this))
-            ) { _, which, checked ->
-                if (which == 0) PackFlow.setRefreshLauncher(this, checked)
-                else PackFlow.setAutoApply(this, checked)
-            }
+                arrayOf("Odśwież ekran główny po zmianie"),
+                booleanArrayOf(refresh)
+            ) { _, _, checked -> PackFlow.setRefreshLauncher(this, checked) }
             .setPositiveButton("OK", null)
             .show()
     }
 
     private fun showGlobalHelp() {
         AlertDialog.Builder(this)
-            .setTitle("Jak to działa")
+            .setTitle("Jak zmienić ikonę")
             .setMessage(
-                "„Moje ikony” zawierają WSZYSTKIE Twoje aplikacje: wybrane przez Ciebie ikony, " +
-                "a reszta – ikonę z paczki bazowej albo własną – wszystko w jednym kształcie.\n\n" +
-                "1. Naciśnij „Aktualizuj”.\n" +
-                "2. Ustaw raz w telefonie: Ustawienia → Tapety i styl → Ikony → „Moje ikony”.\n\n" +
-                "Potem każda zmiana ikony i kształtu (przycisk „Kształt” tutaj) pojawia się sama. " +
-                "Z Shizuku – w tle, bez żadnych okien."
+                "1. Tutaj: dotknij aplikację → wybierz ikonę → „Zmień ikonę”.\n" +
+                "2. Na ekranie głównym: przytrzymaj ikonę aplikacji → Edytuj → " +
+                "zakładka „Moje ikony” → Twoja ikona jest pierwsza.\n\n" +
+                "W „Moich ikonach” są tylko ikony wybrane przez Ciebie. " +
+                "Kształt ustawiasz tutaj przyciskiem „Kształt”."
             )
-            .setMultiChoiceItems(
-                arrayOf("Wszystkie aplikacje w „Moich ikonach” (zalecane)"),
-                booleanArrayOf(PackFlow.includeAll(this))
-            ) { _, _, checked -> PackFlow.setIncludeAll(this, checked); refresh() }
             .setPositiveButton("OK", null)
             .show()
     }
