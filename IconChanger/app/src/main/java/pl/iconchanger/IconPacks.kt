@@ -104,6 +104,14 @@ class IconPackManager(private val context: Context) {
         return data.componentMap.entries.firstOrNull { it.key.startsWith(prefix) }?.value
     }
 
+    /** „pakiet|nazwa” → ikona (dla ulubionych i ostatnich). */
+    fun resolve(entry: String): PackIcon? = runCatching {
+        val pack = entry.substringBefore('|')
+        val name = entry.substringAfter('|')
+        val id = iconId(resources(pack), pack, name)
+        if (id != 0) PackIcon(pack, name, id, true) else null
+    }.getOrNull()
+
     fun loadBitmap(pkg: String, resId: Int, size: Int): Bitmap? = try {
         val d = ResourcesCompat.getDrawableForDensity(
             resources(pkg), resId, DisplayMetrics.DENSITY_XXXHIGH, null

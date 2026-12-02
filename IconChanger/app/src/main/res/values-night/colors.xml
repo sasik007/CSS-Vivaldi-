@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand">#FF8A80</color>
-    <color name="brand_on">#5F1412</color>
-    <color name="brand_container">#7E2A27</color>
-    <color name="brand_on_container">#FFDAD6</color>
-    <color name="surface">#121212</color>
-    <color name="card">#1E1E1E</color>
-    <color name="selected">#55FF8A80</color>
-    <color name="muted">#B8A9A8</color>
+    <color name="brand">#BAC3FF</color>
+    <color name="brand_on">#08218A</color>
+    <color name="brand_container">#293CA0</color>
+    <color name="brand_on_container">#DEE0FF</color>
 </resources>

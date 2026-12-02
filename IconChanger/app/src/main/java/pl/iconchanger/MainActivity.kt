@@ -9,17 +9,16 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -30,11 +29,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var store: ChoiceStore
     private lateinit var adapter: AppAdapter
     private lateinit var info: TextView
-    private lateinit var chipPacks: Chip
-    private lateinit var chipShizuku: Chip
-    private var packs: List<IconPack> = emptyList()
-    private lateinit var buildButton: MaterialButton
-    private lateinit var shapeButton: MaterialButton
+    private lateinit var empty: TextView
+    private lateinit var shapeFab: ExtendedFloatingActionButton
     private var packCount = 0
     private var loaded = false
 
@@ -47,11 +43,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         store = ChoiceStore(this)
         info = findViewById(R.id.info)
-        chipPacks = findViewById(R.id.chipPacks)
-        chipShizuku = findViewById(R.id.chipShizuku)
-        findViewById<View>(R.id.tip).setOnClickListener { showGlobalHelp() }
-        buildButton = findViewById(R.id.build)
-        shapeButton = findViewById(R.id.shape)
+        empty = findViewById(R.id.empty)
+        shapeFab = findViewById(R.id.shape)
         val progress = findViewById<ProgressBar>(R.id.progress)
         val list = findViewById<RecyclerView>(R.id.list)
 
@@ -66,7 +59,7 @@ class MainActivity : AppCompatActivity() {
             },
             onLongClick = { app ->
                 if (store.has(app.packageName)) {
-                    AlertDialog.Builder(this)
+                    MaterialAlertDialogBuilder(this)
                         .setTitle(app.label)
                         .setMessage("Usunąć tę ikonę z „Moich ikon”?")
                         .setPositiveButton("Usuń") { _, _ ->
@@ -77,22 +70,28 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         )
-        list.layoutManager = LinearLayoutManager(this)
+        val span = (resources.configuration.screenWidthDp / 88).coerceAtLeast(4)
+        list.layoutManager = GridLayoutManager(this, span)
         list.adapter = adapter
+        list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (dy > 6) shapeFab.shrink() else if (dy < -6) shapeFab.extend()
+            }
+        })
+
         findViewById<TextInputEditText>(R.id.search).doAfterTextChanged {
             adapter.query = it?.toString().orEmpty(); adapter.apply()
         }
         findViewById<ChipGroup>(R.id.filter).setOnCheckedStateChangeListener { _, ids ->
             adapter.onlyChanged = ids.firstOrNull() == R.id.chipChanged; adapter.apply()
         }
-        buildButton.setOnClickListener { buildPack() }
-        shapeButton.setOnClickListener {
+        shapeFab.setOnClickListener {
             PackFlow.chooseShape(this) {
                 refresh()
-                if (store.all().isNotEmpty()) buildPack()
+                if (store.all().isNotEmpty()) PackFlow.buildAndInstall(this) { refresh() }
             }
         }
-        chipShizuku.setOnClickListener { showShizukuInfo() }
+        findViewById<View>(R.id.help).setOnClickListener { showHelp() }
 
         try { Shizuku.addRequestPermissionResultListener(shizukuListener) } catch (e: Throwable) {}
         ShizukuInstall.requestIfNeeded()
@@ -103,7 +102,6 @@ class MainActivity : AppCompatActivity() {
             }
             progress.isVisible = false
             packCount = packs.size
-            this@MainActivity.packs = packs
             adapter.all = apps
             loaded = true
             refresh()
@@ -119,13 +117,9 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (loaded) refresh()
         PackFlow.takeLastLog(this)?.let { log ->
-            AlertDialog.Builder(this)
-                .setTitle("Nie udało się ustawić automatycznie")
-                .setMessage(
-                    "Ikona jest w paczce „Moje ikony” – możesz ją ustawić ręcznie: " +
-                    "przytrzymaj ikonę → Edytuj → „Moje ikony”.\n\n" +
-                    "Szczegóły (zrób zrzut ekranu, jeśli chcesz to zgłosić):\n$log"
-                )
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Nie udało się")
+                .setMessage(log)
                 .setPositiveButton("OK", null)
                 .show()
         }
@@ -133,60 +127,36 @@ class MainActivity : AppCompatActivity() {
 
     private fun refresh() {
         val chosen = store.all().size
-        info.text = if (packCount == 0)
-            "Nie znaleziono paczek ikon – zainstaluj jakąś z Google Play."
-        else "Wybierz aplikację, potem ikonę z dowolnej paczki."
-        chipPacks.text = "Paczki ikon: $packCount"
-        chipShizuku.text = when {
-            ShizukuInstall.granted() -> "Shizuku: zmiana od razu ✔"
-            ShizukuInstall.running() -> "Shizuku: daj dostęp"
-            else -> "Shizuku: wyłączone"
+        info.text = buildString {
+            append(if (packCount == 0) "Brak paczek ikon" else "$packCount paczek ikon")
+            append(" • $chosen zmienionych")
+            if (ShizukuInstall.granted()) append(" • Shizuku ✔")
         }
-        shapeButton.text = "Kształt: ${ShapeSettings.get(this).label.substringBefore(" (")}"
-        buildButton.text = "Aktualizuj ($chosen)"
-        buildButton.isEnabled = chosen > 0
+        shapeFab.text = ShapeSettings.get(this).label.substringBefore(" (")
         adapter.apply()
     }
 
-    private fun showShizukuInfo() {
-        if (ShizukuInstall.running() && !ShizukuInstall.granted()) {
-            ShizukuInstall.requestIfNeeded(); return
+    private fun showHelp() {
+        val shizuku = when {
+            ShizukuInstall.granted() -> "Shizuku: działa ✔ – „Moje ikony” aktualizują się w tle."
+            ShizukuInstall.running() -> "Shizuku: uruchomione, ale bez dostępu – dotknij „Shizuku”."
+            else -> "Shizuku: wyłączone – aktualizacja wymaga potwierdzenia instalacji."
         }
-        val refresh = PackFlow.refreshLauncher(this)
-        AlertDialog.Builder(this)
-            .setTitle("Shizuku")
-            .setMessage(
-                if (ShizukuInstall.granted())
-                    "Działa ✔ „Moje ikony” aktualizują się w tle, bez okna instalacji."
-                else
-                    "Uruchom aplikację Shizuku (przez debugowanie bezprzewodowe), a potem wróć tutaj. " +
-                    "Wtedy ikony będą się zmieniać od razu, bez okna „Zainstaluj”."
-            )
-            .setMultiChoiceItems(
-                arrayOf("Odśwież ekran główny po zmianie"),
-                booleanArrayOf(refresh)
-            ) { _, _, checked -> PackFlow.setRefreshLauncher(this, checked) }
-            .setPositiveButton("OK", null)
-            .show()
-    }
-
-    private fun showGlobalHelp() {
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("Jak zmienić ikonę")
             .setMessage(
-                "1. Tutaj: dotknij aplikację → wybierz ikonę → „Zmień ikonę”.\n" +
-                "2. Na ekranie głównym: przytrzymaj ikonę aplikacji → Edytuj → " +
-                "zakładka „Moje ikony” → Twoja ikona jest pierwsza.\n\n" +
-                "W „Moich ikonach” są tylko ikony wybrane przez Ciebie. " +
-                "Kształt ustawiasz tutaj przyciskiem „Kształt”."
+                "1. Dotknij aplikację i wybierz ikonę.\n" +
+                "2. Naciśnij „Zmień ikonę”.\n" +
+                "3. Na ekranie głównym: przytrzymaj ikonę aplikacji → Edytuj → " +
+                "„Moje ikony” → Twoja ikona jest pierwsza.\n\n" +
+                "Przytrzymaj aplikację na liście, aby usunąć jej ikonę.\n\n$shizuku"
             )
             .setPositiveButton("OK", null)
+            .setNeutralButton("Shizuku") { _, _ -> ShizukuInstall.requestIfNeeded(); refresh() }
+            .setNegativeButton("Aktualizuj paczkę") { _, _ ->
+                if (store.all().isNotEmpty()) PackFlow.buildAndInstall(this) { refresh() }
+            }
             .show()
-    }
-
-    private fun buildPack() {
-        buildButton.isEnabled = false
-        PackFlow.buildAndInstall(this) { refresh() }
     }
 
     private inner class AppAdapter(
@@ -204,35 +174,40 @@ class MainActivity : AppCompatActivity() {
                 (!onlyChanged || store.has(it.packageName)) &&
                     (q.isEmpty() || it.label.lowercase().contains(q) || it.packageName.contains(q))
             }
+            // zmienione na początku
+            shown = shown.sortedByDescending { store.has(it.packageName) }
             notifyDataSetChanged()
+            empty.isVisible = loaded && shown.isEmpty()
+            empty.text = if (onlyChanged) "Nie zmieniłeś jeszcze żadnej ikony" else "Brak wyników"
         }
 
         inner class VH(v: View) : RecyclerView.ViewHolder(v) {
             val icon: ImageView = v.findViewById(R.id.icon)
+            val badge: ImageView = v.findViewById(R.id.badge)
             val label: TextView = v.findViewById(R.id.label)
-            val pkg: TextView = v.findViewById(R.id.pkg)
-            val chosenBox: View = v.findViewById(R.id.chosenBox)
-            val chosen: ImageView = v.findViewById(R.id.chosen)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_app, parent, false))
+            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_app_grid, parent, false))
 
         override fun getItemCount() = shown.size
 
         override fun onBindViewHolder(h: VH, position: Int) {
             val app = shown[position]
             h.label.text = app.label
-            h.pkg.text = app.packageName
-            IconLoader.load(h.icon, lifecycleScope, "app:${app.packageName}/${app.activity}") {
-                packageManager.getActivityIcon(ComponentName(app.packageName, app.activity))
-                    .toBitmap(144, 144)
+            val originalKey = "app:${app.packageName}/${app.activity}"
+            val original: () -> android.graphics.Bitmap? = {
+                packageManager.getActivityIcon(ComponentName(app.packageName, app.activity)).toBitmap(144, 144)
             }
-            val has = store.has(app.packageName)
-            h.chosenBox.isVisible = has
-            if (has) {
+            if (store.has(app.packageName)) {
+                // duża = nowa ikona, mała w rogu = oryginał
                 val key = "chosen:${app.packageName}:${store.version(app.packageName)}:${ShapeSettings.get(this@MainActivity)}"
-                IconLoader.load(h.chosen, lifecycleScope, key) { store.loadShaped(app.packageName) }
+                IconLoader.load(h.icon, lifecycleScope, key) { store.loadShaped(app.packageName) }
+                h.badge.isVisible = true
+                IconLoader.load(h.badge, lifecycleScope, originalKey, original)
+            } else {
+                h.badge.isVisible = false
+                IconLoader.load(h.icon, lifecycleScope, originalKey, original)
             }
             h.itemView.setOnClickListener { onClick(app) }
             h.itemView.setOnLongClickListener { onLongClick(app); true }

@@ -5,7 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +23,7 @@ object PackFlow {
     ) {
         val silent = ShizukuInstall.granted()
         if (!silent && !activity.packageManager.canRequestPackageInstalls()) {
-            AlertDialog.Builder(activity)
+            MaterialAlertDialogBuilder(activity)
                 .setTitle("Jednorazowe pozwolenie")
                 .setMessage(
                     "Włącz „Zezwalaj z tego źródła”, wróć i naciśnij jeszcze raz.\n\n" +
@@ -42,7 +42,7 @@ object PackFlow {
             onFinished()
             return
         }
-        val progress = AlertDialog.Builder(activity)
+        val progress = MaterialAlertDialogBuilder(activity)
             .setMessage("Aktualizuję „Moje ikony”…")
             .setCancelable(false)
             .show()
@@ -73,7 +73,7 @@ object PackFlow {
                 val firstTime = !prefs(activity).getBoolean("helpShown2", false)
                 if (firstTime) {
                     prefs(activity).edit().putBoolean("helpShown2", true).apply()
-                    AlertDialog.Builder(activity)
+                    MaterialAlertDialogBuilder(activity)
                         .setTitle("Gotowe ✔")
                         .setMessage(
                             (if (silent) "" else "Najpierw naciśnij „Zainstaluj” / „Aktualizuj” w oknie systemu.\n\n") +
@@ -95,7 +95,7 @@ object PackFlow {
                     activity, "Pominięto: ${r.skipped.joinToString()}", Toast.LENGTH_LONG
                 ).show()
             }.onFailure { e ->
-                AlertDialog.Builder(activity)
+                MaterialAlertDialogBuilder(activity)
                     .setTitle("Błąd")
                     .setMessage(e.message ?: e.toString())
                     .setPositiveButton("OK", null)
@@ -146,7 +146,7 @@ object PackFlow {
         val labels = listOf("Brak – tylko moje wybrane ikony") + packs.map { it.label }
         val current = basePack(activity)
         val checked = packs.indexOfFirst { it.packageName == current } + 1
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle("Paczka bazowa")
             .setSingleChoiceItems(labels.toTypedArray(), checked) { d, which ->
                 setBasePack(activity, if (which == 0) null else packs[which - 1].packageName)
@@ -172,7 +172,7 @@ object PackFlow {
     fun chooseShape(activity: AppCompatActivity, onChosen: (IconShape) -> Unit) {
         val shapes = IconShape.values()
         val current = ShapeSettings.get(activity)
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle("Kształt ikon")
             .setSingleChoiceItems(shapes.map { it.label }.toTypedArray(), shapes.indexOf(current)) { d, which ->
                 ShapeSettings.set(activity, shapes[which])
