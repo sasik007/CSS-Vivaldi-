@@ -48,9 +48,13 @@ class Strings:
 def build(out_path, icons, backgrounds, info, font=2, color=9, preview=None, theme_icon=None):
     S = Strings(); files = bytearray(); ids = bytearray()
 
+    seen = {}
     def addfile(data):
+        if data in seen:                    # ten sam plik zapisujemy tylko raz (jak w motywie Sky)
+            return seen[data]
         off = len(files); files.extend(data)
-        files.extend(b"\x00" * (-len(files) % 16)); return off, len(data)
+        seen[data] = (off, len(data))
+        files.extend(b"\x00" * (-len(files) % 16)); return seen[data]
 
     # drzewo: (nazwa, [atrybuty], [dzieci]); atrybut = (nazwa, typ, a, b) lub ('id', 'ref', idname)
     def E(name, attrs=(), kids=()): return [name, list(attrs), list(kids), 0]
@@ -140,6 +144,6 @@ if __name__ == "__main__":
             "author": "sasik007", "url": "https://github.com/sasik007", "version": "1.0",
             "mtime": time.strftime("%Y%m%d%H%M%S"), "genre": "Abstract"}
     out = os.path.join(d, "Turkusowe_Luski.p3t")
-    print(out, build(out, icons, [(os.path.join(d, "tlo_1920x1080.jpg"), os.path.join(d, "tlo_sd_640x480.jpg"))], info,
+    print(out, build(out, icons, [(os.path.join(d, "tlo_1920x1080.jpg"), os.path.join(d, "tlo_sd_640x480.jpg"))] * 16, info,
                      preview=os.path.join(d, "podglad_480x270.png"),
                      theme_icon=os.path.join(d, "ikona_motywu_64.png")), "bajtow")
