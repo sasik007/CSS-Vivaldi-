@@ -13,8 +13,10 @@ from PIL import Image
 ICON_IDS = ["icon_setting", "icon_photo", "icon_user", "icon_music", "icon_video",
             "icon_poweroff", "icon_game", "icon_network", "icon_friend", "icon_tv"]
 
-def gim_rgba(img):
-    img = img.convert("RGBA").resize((128, 128), Image.LANCZOS)
+def gim_rgba(img, size=(128, 128)):
+    img = img.convert("RGBA")
+    if img.size != size:
+        img = img.resize(size, Image.LANCZOS)
     w, h = img.size
     px = img.tobytes()
     out = bytearray(b".GIM1.00\x00PSP\x00\x00\x00\x00")
@@ -34,7 +36,7 @@ class Strings:
             s.map[t] = len(s.buf); s.buf += t.encode("utf-8") + b"\x00"
         return s.map[t]
 
-def build(out_path, icons, backgrounds, info, font=2, color=9):
+def build(out_path, icons, backgrounds, info, font=2, color=9, preview=None, theme_icon=None):
     S = Strings(); files = bytearray(); ids = bytearray()
 
     def addfile(data):
@@ -53,6 +55,12 @@ def build(out_path, icons, backgrounds, info, font=2, color=9):
         off, size = addfile(open(p, "rb").read())
         bg_els.append(E("bgimage", [("hd", 6, off, size)]))
     info_attrs = [(k, 3, info[k]) for k in ("comment", "name", "author", "url", "version", "mtime", "genre")]
+    if preview and theme_icon:
+        # jak w oficjalnych motywach: podglad 480x270 i ikona motywu 64x64 (GIM + zlib)
+        pg = gim_rgba(Image.open(preview), (480, 270)); ig = gim_rgba(Image.open(theme_icon), (64, 64))
+        pf = addfile(zlib.compress(pg, 9)); jf = addfile(zlib.compress(ig, 9))
+        info_attrs = [info_attrs[0], ("previewsize", 1, len(pg), 0), info_attrs[1], ("iconsize", 1, len(ig), 0),
+                      *info_attrs[2:], ("preview", 6, *pf), ("icon", 6, *jf)]
     root = E("theme", kids=[
         E("icontable", kids=icon_els),
         E("infotable", kids=[E("info", info_attrs)]),
@@ -118,7 +126,9 @@ if __name__ == "__main__":
              "icon_network": "siec", "icon_friend": "znajomi", "icon_tv": "tv"}
     icons = {k: os.path.join(d, f"ikona_{v}_256.png") for k, v in names.items()}
     info = {"comment": "Ciemne luski z turkusowa poswiata, kolorowe ikony", "name": "Turkusowe Luski",
-            "author": "sasik007", "url": "", "version": "1.0",
+            "author": "sasik007", "url": "https://github.com/sasik007", "version": "1.0",
             "mtime": time.strftime("%Y%m%d%H%M%S"), "genre": "Abstract"}
     out = os.path.join(d, "Turkusowe_Luski.p3t")
-    print(out, build(out, icons, [os.path.join(d, "tlo_1920x1080.jpg")], info), "bajtow")
+    print(out, build(out, icons, [os.path.join(d, "tlo_1920x1080.jpg")], info,
+                     preview=os.path.join(d, "podglad_480x270.png"),
+                     theme_icon=os.path.join(d, "ikona_motywu_64.png")), "bajtow")
