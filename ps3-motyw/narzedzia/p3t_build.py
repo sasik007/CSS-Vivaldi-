@@ -14,10 +14,14 @@ ICON_IDS = ["icon_setting", "icon_photo", "icon_user", "icon_music", "icon_video
             "icon_poweroff", "icon_game", "icon_network", "icon_friend", "icon_tv"]
 
 def gim_rgba(img, size=(128, 128)):
+    """Obraz -> GIM RGBA8888 (big-endian). Wiersze dopelnione do 16 bajtow."""
     img = img.convert("RGBA")
     if img.size != size:
         img = img.resize(size, Image.LANCZOS)
     w, h = img.size
+    pw = (w + 3) & ~3                      # szerokosc w pikselach po wyrownaniu do 16 bajtow
+    if pw != w:
+        canvas = Image.new("RGBA", (pw, h), (0, 0, 0, 0)); canvas.paste(img, (0, 0)); img = canvas
     px = img.tobytes()
     out = bytearray(b".GIM1.00\x00PSP\x00\x00\x00\x00")
     out += struct.pack(">HHIII", 2, 0, 0x60 + 0x10 + len(px), 0x10, 0x10)          # root
@@ -28,6 +32,11 @@ def gim_rgba(img, size=(128, 128)):
     hdr += struct.pack(">HHHH", 1, 1, 3, 1) + struct.pack(">I", 0x40)
     out += hdr.ljust(0x40, b"\x00") + px
     return bytes(out)
+
+# wymiary ikon innych niz 128x128 (z oficjalnego motywu)
+ICON_SIZES = {"icon_photo_default": (170, 128), "icon_photo_album_default": (170, 128),
+              "icon_video_default": (228, 128), "icon_video_album_default": (228, 128),
+              "icon_game_default": (322, 178), "icon_game_album_default": (314, 178)}
 
 class Strings:
     def __init__(s): s.buf = bytearray(); s.map = {}
@@ -46,8 +55,8 @@ def build(out_path, icons, backgrounds, info, font=2, color=9, preview=None, the
     # drzewo: (nazwa, [atrybuty], [dzieci]); atrybut = (nazwa, typ, a, b) lub ('id', 'ref', idname)
     def E(name, attrs=(), kids=()): return [name, list(attrs), list(kids), 0]
     icon_els = []
-    for iid in ICON_IDS:
-        g = gim_rgba(Image.open(icons[iid]))
+    for iid in (ICON_IDS if all(i in icons for i in ICON_IDS) and len(icons) == len(ICON_IDS) else icons):
+        g = gim_rgba(Image.open(icons[iid]), ICON_SIZES.get(iid, (128, 128)))
         off, size = addfile(zlib.compress(g, 9))
         icon_els.append(E("icon", [("src", 6, off, size), ("id", "ref", iid), ("size", 1, len(g), 0)]))
     bg_els = []
@@ -125,10 +134,8 @@ def build(out_path, icons, backgrounds, info, font=2, color=9, preview=None, the
 if __name__ == "__main__":
     import os
     d = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..")
-    names = {"icon_setting": "ustawienia", "icon_photo": "zdjecia", "icon_user": "uzytkownicy",
-             "icon_music": "muzyka", "icon_video": "wideo", "icon_poweroff": "wylacz", "icon_game": "gry",
-             "icon_network": "siec", "icon_friend": "znajomi", "icon_tv": "tv"}
-    icons = {k: os.path.join(d, f"ikona_{v}_256.png") for k, v in names.items()}
+    import glob
+    icons = {os.path.basename(f)[:-4]: f for f in sorted(glob.glob(os.path.join(d, "ikony", "icon_*.png")))}
     info = {"comment": "Ciemne luski z turkusowa poswiata, kolorowe ikony", "name": "Turkusowe Luski",
             "author": "sasik007", "url": "https://github.com/sasik007", "version": "1.0",
             "mtime": time.strftime("%Y%m%d%H%M%S"), "genre": "Abstract"}
