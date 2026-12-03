@@ -52,8 +52,12 @@ def build(out_path, icons, backgrounds, info, font=2, color=9, preview=None, the
         icon_els.append(E("icon", [("src", 6, off, size), ("id", "ref", iid), ("size", 1, len(g), 0)]))
     bg_els = []
     for p in backgrounds:
-        off, size = addfile(open(p, "rb").read())
-        bg_els.append(E("bgimage", [("hd", 6, off, size)]))
+        # p = sciezka do tla HD albo para (HD 1920x1080, SD 640x480)
+        hd, sd = (p, None) if isinstance(p, str) else p
+        attrs = [("hd", 6, *addfile(open(hd, "rb").read()))]
+        if sd:
+            attrs.append(("sd", 6, *addfile(open(sd, "rb").read())))
+        bg_els.append(E("bgimage", attrs))
     info_attrs = [(k, 3, info[k]) for k in ("comment", "name", "author", "url", "version", "mtime", "genre")]
     if preview and theme_icon:
         # jak w oficjalnych motywach: podglad 480x270 i ikona motywu 64x64 (GIM + zlib)
@@ -129,6 +133,6 @@ if __name__ == "__main__":
             "author": "sasik007", "url": "https://github.com/sasik007", "version": "1.0",
             "mtime": time.strftime("%Y%m%d%H%M%S"), "genre": "Abstract"}
     out = os.path.join(d, "Turkusowe_Luski.p3t")
-    print(out, build(out, icons, [os.path.join(d, "tlo_1920x1080.jpg")], info,
+    print(out, build(out, icons, [(os.path.join(d, "tlo_1920x1080.jpg"), os.path.join(d, "tlo_sd_640x480.jpg"))], info,
                      preview=os.path.join(d, "podglad_480x270.png"),
                      theme_icon=os.path.join(d, "ikona_motywu_64.png")), "bajtow")
