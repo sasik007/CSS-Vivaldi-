@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Buduje dodatkowe motywy: Neonowa Noc i Zimowa Zorza (uruchom: python3 narzedzia/motywy.py)."""
+"""Buduje dodatkowe motywy: Neonowa Noc, Zimowa Zorza i Sakura (uruchom: python3 narzedzia/motywy.py)."""
 import os, sys, glob, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from p3t_build import build, POINTER_CLICK
@@ -14,6 +14,9 @@ MOTYWY = {
     "zimowa-zorza": dict(plik="Zimowa_Zorza.p3t", nazwa="Zimowa Zorza",
                          opis="Osniezone gory, chatka, lisek i zorza polarna", gatunek="Zima",
                          plan=[("noc", "00", "07"), ("dzien", "07", "16"), ("noc", "16", "23")], kolor=8),
+    "sakura": dict(plik="Sakura.p3t", nazwa="Sakura",
+                   opis="Kwitnaca wisnia, gora nad jeziorem, pagoda, torii i lampiony", gatunek="Natura",
+                   plan=[("noc", "00", "06"), ("zmierzch", "06", "18"), ("noc", "18", "23")], kolor=4),
 }
 
 for folder, m in MOTYWY.items():
