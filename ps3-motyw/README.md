@@ -1,15 +1,19 @@
 # Motyw PS3 „Turkusowe Łuski”
 
-Gotowy plik: **Turkusowe_Luski.p3t**
+Gotowe pliki:
+- **Turkusowe_Luski.p3t**: stałe turkusowe tło.
+- **Turkusowe_Luski_Pory_Dnia.p3t**: tło zmienia się z porą dnia (00–06 noc/granat, 06–12 rano/szmaragd, 12–18 dzień/turkus, 18–22 wieczór/fiolet, po 22 znowu noc).
+
+Oba motywy mają 74 ikony, kolorowe kursory, ikonę autora, ramkę powiadomień, podgląd i tło SD 640×480.
 
 Wygląd: ciemne tło z łuskami, które przy krawędziach świecą na turkusowo (1920×1080), kolorowa wstęga przez środek i 72 kolorowe ikony (wszystkie menu i podmenu, lista w `wszystkie_ikony.png`). Podgląd znajdziesz w `makieta_xmb.png`.
 
 ## Instalacja na PS3
-1. Skopiuj `Turkusowe_Luski.p3t` na pendrive (FAT32) do folderu `PS3/THEME/`.
+1. Skopiuj wybrany plik `.p3t` na pendrive (FAT32) do folderu `PS3/THEME/`.
 2. Na konsoli: **Ustawienia → Ustawienia motywu → Motyw → Pamięć USB → Turkusowe Łuski**.
 
 ## Zmiana grafik
-Podmień `tlo_1920x1080.jpg`, `tlo_sd_640x480.jpg` albo dowolną ikonę w folderze `ikony/` (nazwa pliku = identyfikator ikony), a potem uruchom:
+Podmień tła w folderze `tla/`, kursory w `kursory/` albo dowolną ikonę w folderze `ikony/` (nazwa pliku = identyfikator ikony), a potem uruchom:
 
     python3 narzedzia/p3t_build.py .
 
